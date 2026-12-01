@@ -33,6 +33,12 @@ export interface ConfigRunner {
   pausaAposFalhasMin: number;
 }
 
+/** "claude-opus-…" → "opus" (o nome que aparece na interface). */
+export function apelidoDoModelo(cli: ConfigCli, modelo: string | undefined): string | undefined {
+  if (!modelo) return undefined;
+  return Object.entries(cli.modelos ?? {}).find(([k, m]) => k === modelo || m.id === modelo)?.[0] ?? modelo;
+}
+
 export const CONFIG_PADRAO: ConfigRunner = {
   ligado: false,
   coordenadora: "claude",
@@ -191,6 +197,8 @@ export class Runner {
             ? [
                 `- Você é a COORDENADORA. Pedido do humano que dá pra dividir: criar_projeto, depois distribuir_projeto com`,
                 `  uma parte para CADA IA da equipe (inclusive você), cada uma na parte em que é melhor, com o modelo certo.`,
+                `  Escolha o modelo de cada parte pelo tamanho DESTA pergunta: no mesmo chat, uma pergunta difícil pede modelo forte e a`,
+                `  seguinte, simples, pede um barato. Não repita o modelo do pedido anterior só porque foi usado antes.`,
                 `  Pergunta simples: responda direto ao humano, sem projeto.`,
                 `- Aviso de que todas as partes de um projeto terminaram: status_projeto, junte tudo com a sua parte (merge),`,
                 `  revise a qualidade e finalize com concluir_projeto (o resultado vai para o humano).`,
@@ -262,6 +270,7 @@ export class Runner {
     cfg: ConfigRunner,
   ) {
     const modeloReal = resolverModelo(cli, trabalho.modelo);
+    const msgAntes = this.escritorio.ultimaMensagemId();
     const estado = { desde: Date.now(), oque: trabalho.oque, modelo: modeloReal, ultimoSinal: Date.now(), progresso: [] as { quando: number; frase: string }[] };
     this.trabalhando.set(id, estado);
     this.execucoes.get(id)?.push(Date.now()) ?? this.execucoes.set(id, [Date.now()]);
@@ -320,6 +329,10 @@ export class Runner {
       this.trabalhando.delete(id);
     }
 
+    // Registra o modelo que de fato rodou (nome curto, ex.: "opus"), para o chat mostrar quem usou o quê.
+    const usado = apelidoDoModelo(cli, estado.modelo) ?? "padrão do CLI";
+    if (trabalho.tarefa) this.escritorio.registrarModeloUsado(trabalho.tarefa.id, usado);
+    this.escritorio.marcarModeloMensagens(id, msgAntes, usado);
     if (r.tokens) this.escritorio.registrarUso(id, r.tokens.entrada + r.tokens.saida);
     else this.escritorio.registrarUso(id, 0); // conta a execução mesmo sem tokens informados
     if (r.cota) this.escritorio.atualizarCota(id, r.cota.percentual, r.cota.renovaEm);

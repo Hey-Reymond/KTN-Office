@@ -297,6 +297,16 @@
     .modelo { grid-template-columns: 22px 1fr; } .modelo .desc, .modelo .selo { grid-column: 2; }
   }
 [hidden] { display: none !important; }
+.equipeTurno { margin: -4px 0 14px 46px; font-size: 12.5px; color: var(--suave); border: 1px solid var(--linha); border-radius: 10px; padding: 6px 10px; }
+.equipeTurno.so { display: flex; gap: 10px; align-items: center; justify-content: space-between; border-style: dashed; }
+.equipeTurno > summary, .parteTurno > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; list-style: none; }
+.equipeTurno > summary::-webkit-details-marker, .parteTurno > summary::-webkit-details-marker { display: none; }
+.equipeTurno > summary::after { content: "ver o que cada uma fez ▾"; margin-left: auto; color: var(--acento); }
+.equipeTurno[open] > summary::after { content: "fechar ▴"; }
+.parteTurno { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linha); }
+.parteTurno .tit { color: var(--texto); }
+.equipeTurno .fraco { color: var(--fraco); }
+.parteTurno .md { margin-top: 8px; color: var(--texto); font-size: 13px; }
 .seletorCoord { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 6px; border-radius: 9px; color: var(--suave); font-size: 12.5px; cursor: pointer; }
 .seletorCoord:hover { background: var(--hover, rgba(127,127,127,.12)); }
 .seletorCoord select { border: 0; background: transparent; color: inherit; font: inherit; max-width: 230px; cursor: pointer; padding: 4px 2px; }
@@ -729,16 +739,27 @@ function render() {
 
   // Conversa (só redesenha quando muda, pra não pular a rolagem)
   const msgs = conversaAtual == null ? [] : e.mensagens.filter((m) => m.conversa_id === conversaAtual && (m.de === "humano" || m.para === "humano" || m.de === "agenda"));
-  const assinatura = conversaAtual + ":" + msgs.map((m) => m.id).join(",") + ":" + naEquipe.length;
+  const tarefasChat = conversaAtual == null ? [] : e.tarefas.filter((t) => t.conversa_id === conversaAtual);
+  const assinatura = conversaAtual + ":" + msgs.map((m) => m.id).join(",") + ":" + naEquipe.length + ":" + tarefasChat.map((t) => t.id + t.status).join(",");
   if (assinatura !== ultimoFio) {
     const caixa = $("#rolagem");
     const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
-    $("#fio").innerHTML = msgs.length ? msgs.map((m) => {
-      if (m.de === "humano") return `<div class="msg eu"><div class="bolha">${esc(m.texto)}</div></div>`;
-      if (m.de === "agenda") return `<div class="msg eu"><div class="bolha" style="opacity:.85">${esc(m.texto)}</div></div>`;
-      if (m.de === "escritorio") return `<div class="msg sistema">${esc(m.texto)}</div>`;
-      return `<div class="msg">${avatar(m.de)}<div class="corpo"><div class="quem"><b>${esc(nome(m.de))}</b>${hora(m.criada_em)}</div><div class="md">${md(m.texto)}</div></div></div>`;
-    }).join("") : boasVindas(naEquipe);
+    // Cada pedido seu e tudo o que veio depois dele (até o próximo pedido) é um "turno".
+    const pedidos = msgs.filter((m) => m.de === "humano" || m.de === "agenda");
+    const html = [];
+    msgs.forEach((m, i) => {
+      if (m.de === "humano") html.push(`<div class="msg eu"><div class="bolha">${esc(m.texto)}</div></div>`);
+      else if (m.de === "agenda") html.push(`<div class="msg eu"><div class="bolha" style="opacity:.85">${esc(m.texto)}</div></div>`);
+      else if (m.de === "escritorio") html.push(`<div class="msg sistema">${esc(m.texto)}</div>`);
+      else html.push(`<div class="msg">${avatar(m.de)}<div class="corpo"><div class="quem"><b>${esc(nome(m.de))}</b>${m.modelo ? `<span class="selo" title="Modelo usado nesta resposta">${esc(m.modelo)}</span>` : ""}${hora(m.criada_em)}</div><div class="md">${md(m.texto)}</div></div></div>`);
+      // Fim de um turno: mostra quem trabalhou nele.
+      const prox = msgs[i + 1];
+      if (m.de !== "humano" && m.de !== "agenda" && (!prox || prox.de === "humano" || prox.de === "agenda")) {
+        const pedido = [...pedidos].reverse().find((p) => p.id < m.id);
+        if (pedido) html.push(quemTrabalhou(pedido, pedidos[pedidos.indexOf(pedido) + 1], tarefasChat, m.de));
+      }
+    });
+    $("#fio").innerHTML = msgs.length ? html.join("") : boasVindas(naEquipe);
     if (noFim || ultimoFio.split(":")[0] !== String(conversaAtual)) caixa.scrollTop = caixa.scrollHeight;
     ultimoFio = assinatura;
   }
@@ -1174,6 +1195,40 @@ $("#cardGithub").addEventListener("click", async (ev) => {
     try { await api("github", { repos }); avisar(`${repos.length} repositório(s) liberado(s).`); } catch (e) { avisar(e.message); }
     reposDaConta = null; editandoCfg = false; atualizar();
   }
+});
+
+// ---------- Quem trabalhou em cada pedido ----------
+const ICONE_STATUS = { entregue: "✔", em_andamento: "⏳", aberta: "⏳", cancelada: "✖" };
+function quemTrabalhou(pedido, proximo, tarefas, respondeu) {
+  const doTurno = tarefas
+    .filter((t) => t.criada_em >= pedido.criada_em && (!proximo || t.criada_em < proximo.criada_em))
+    .sort((a, b) => a.id - b.id);
+  if (!doTurno.length) {
+    return `<div class="equipeTurno so"><span>Respondido só por ${esc(nome(respondeu))}, sem dividir com a equipe.</span>
+      <button type="button" class="btn pequeno" data-toda-equipe="${pedido.id}" title="Pede de novo, dividindo entre todas as IAs">Pedir para toda a equipe</button></div>`;
+  }
+  const ias = [...new Set(doTurno.map((t) => t.responsavel || t.para))];
+  const modeloDe = (t) => t.modelo_usado || t.modelo || "";
+  // "Claude (opus) · Antigravity (neon, carbon)": cada IA com os modelos que usou neste pedido.
+  const resumo = ias.map((a) => {
+    const ms = [...new Set(doTurno.filter((t) => (t.responsavel || t.para) === a).map(modeloDe).filter(Boolean))];
+    return `${esc(nome(a))}${ms.length ? ` <span class="fraco">(${ms.map(esc).join(", ")})</span>` : ""}`;
+  }).join(" · ");
+  return `<details class="equipeTurno"><summary>${ias.map((a) => avatar(a, "mini")).join("")}
+      <span>${resumo} · ${doTurno.filter((t) => t.status === "entregue").length} de ${doTurno.length} partes prontas</span></summary>
+    ${doTurno.map((t) => `<details class="parteTurno"><summary>${avatar(t.responsavel || t.para, "mini")}<b>${esc(nome(t.responsavel || t.para))}</b>
+        <span class="selo">${ICONE_STATUS[t.status] || ""} ${esc(t.status.replace("_", " "))}</span>${modeloDe(t) ? `<span class="selo" title="${t.modelo_usado && t.modelo && t.modelo_usado !== t.modelo ? `pedido: ${esc(t.modelo)}; o plano não liberava, rodou com ${esc(t.modelo_usado)}` : "modelo usado"}">${esc(modeloDe(t))}</span>` : ""}<span class="tit">${esc(t.titulo)}</span></summary>
+        <div class="md">${t.resultado ? md(t.resultado.length > 6000 ? t.resultado.slice(0, 6000) + "\n\n…(cortado)" : t.resultado) : "<i>Ainda sem resultado.</i>"}</div></details>`).join("")}
+  </details>`;
+}
+$("#fio").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-toda-equipe]"); if (!b) return;
+  const pedido = estado.mensagens.find((m) => m.id === Number(b.dataset.todaEquipe)); if (!pedido) return;
+  b.disabled = true;
+  try {
+    await api("mensagem", { texto: `Divida este pedido entre TODA a equipe (uma parte para cada IA, inclusive você), cada uma pelo ângulo em que é melhor, e junte as respostas no final:\n\n${pedido.texto}`, conversa_id: conversaAtual });
+  } catch (e) { avisar(e.message); b.disabled = false; }
+  atualizar();
 });
 
 // ---------- Coordenadora (escolhida no rodapé do chat, como o seletor de modelo do Claude) ----------

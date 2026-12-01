@@ -179,7 +179,7 @@ export function abrirBanco(arquivo = process.env.KTN_DB ?? path.resolve("office.
   }
   const novas: [string, string][] = [
     ["conversas", "pasta TEXT"], ["tarefas", "pasta TEXT"], ["tarefas", "branch TEXT"], ["tarefas", "base TEXT"],
-    ["projetos", "pasta_final TEXT"], ["projetos", "branch_final TEXT"], ["tarefas", "revisa INTEGER"],
+    ["projetos", "pasta_final TEXT"], ["projetos", "branch_final TEXT"], ["tarefas", "revisa INTEGER"], ["tarefas", "modelo_usado TEXT"], ["mensagens", "modelo TEXT"],
     ["agentes", "cota_percentual INTEGER"], ["agentes", "cota_renova INTEGER"], ["agentes", "cota_lida_em INTEGER"],
     ["agentes", "sem_cota_ate INTEGER"], ["agentes", "limite_5h INTEGER"],
   ];
@@ -595,6 +595,20 @@ export class Escritorio {
     return this.db
       .prepare(`SELECT * FROM tarefas WHERE status = 'aberta' AND para = ? ORDER BY id`)
       .all(agente) as Tarefa[];
+  }
+
+  /** Qual modelo a IA de fato usou nesta tarefa (pode ser diferente do pedido, se o plano não liberava). */
+  registrarModeloUsado(tarefaId: number, modelo: string) {
+    this.db.prepare(`UPDATE tarefas SET modelo_usado = ? WHERE id = ?`).run(modelo, tarefaId);
+  }
+
+  ultimaMensagemId(): number {
+    return (this.db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM mensagens`).get() as { n: number }).n;
+  }
+
+  /** Marca com o modelo usado as mensagens que a IA mandou durante uma execução (aparece no chat). */
+  marcarModeloMensagens(agente: string, desdeId: number, modelo: string) {
+    this.db.prepare(`UPDATE mensagens SET modelo = ? WHERE de = ? AND id > ? AND modelo IS NULL`).run(modelo, agente, desdeId);
   }
 
   /** Tarefas que uma IA tinha (abertas ou em andamento) e que podem ir para outra. */
