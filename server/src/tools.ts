@@ -95,7 +95,12 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
     },
     seguro(({ titulo, descricao, para, modelo }: { titulo: string; descricao: string; para?: string; modelo?: string }) => {
       const destino = para?.trim().toLowerCase() || null;
-      return escritorio.criarTarefa(agente, titulo, descricao, destino, validarModelo(destino, modelo?.trim()));
+      const conv = escritorio.conversaAtualCom(agente);
+      const manual = escritorio.equipeEscolhida(conv);
+      if (manual && manual.para === agente && destino && !manual.ias.includes(destino)) {
+        throw new Error(`Modo manual: neste pedido o humano escolheu só ${manual.ias.join(", ")}. Não delegue para ${destino}.`);
+      }
+      return escritorio.criarTarefa(agente, titulo, descricao, destino, validarModelo(destino, modelo?.trim()), conv);
     }),
   );
 
@@ -124,15 +129,20 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
       },
     },
     seguro(({ titulo, pedido, conversa_id }: { titulo: string; pedido: string; conversa_id?: number }) => {
-      const projeto = escritorio.criarProjeto(agente, titulo, pedido, conversa_id ?? null);
-      const time = perfilEquipe();
+      const conv = conversa_id ?? escritorio.conversaAtualCom(agente);
+      const projeto = escritorio.criarProjeto(agente, titulo, pedido, conv ?? null);
+      const manual = escritorio.equipeEscolhida(conv);
+      const time = manual ? perfilEquipe().filter((t) => manual.ias.includes(t.ia)) : perfilEquipe();
       return {
         projeto,
+        modo: manual ? "manual" : "automatico",
         equipe: time,
-        instrucoes:
-          `Divida em ${time.length} partes (uma por IA: ${time.map((t) => t.ia).join(", ")}). ` +
-          `Dê a cada IA a parte em que ela tem mais competência. A sua parte (${agente}) também entra. ` +
-          `Partes devem ser independentes o bastante para rodar em paralelo e fáceis de juntar no final.`,
+        instrucoes: manual
+          ? `MODO MANUAL: o humano escolheu ${manual.ias.join(", ")}. Divida entre exatamente essas IAs (pelo menos uma parte para cada, ` +
+            `nenhuma para quem não foi escolhido), mesmo que o pedido pareça simples. Dê a cada uma a parte em que é melhor.`
+          : `MODO AUTOMÁTICO: você escolhe quem participa. Pedido de uma área só: dê para a IA mais competente nela ` +
+            `(pode ser só uma). Trabalho pesado ou com vários ângulos: uma parte para cada IA (${time.map((t) => t.ia).join(", ")}), inclusive você. ` +
+            `Partes devem ser independentes o bastante para rodar em paralelo e fáceis de juntar no final.`,
       };
     }),
   );
@@ -140,7 +150,9 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
   server.registerTool(
     "distribuir_projeto",
     {
-      description: "Cria as partes do projeto: exatamente uma (ou mais) para cada IA da equipe, inclusive você.",
+      description:
+        "Cria as partes do projeto. Modo manual (o humano escolheu as IAs): uma parte para cada escolhida, só para elas. " +
+        "Automático: você decide (a IA mais competente na área, ou todas para trabalho pesado).",
       inputSchema: {
         projeto_id: z.number().int(),
         partes: z
@@ -160,16 +172,24 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
         const para = x.para.trim().toLowerCase();
         return { ...x, para, modelo: validarModelo(para, x.modelo?.trim()) };
       });
-      // Valida antes de criar cópias no disco (mesmas regras do distribuirProjeto).
-      const time = equipe();
-      const fora = normalizadas.filter((x) => !time.includes(x.para)).map((x) => x.para);
-      if (fora.length) throw new Error(`Não estão na equipe: ${[...new Set(fora)].join(", ")}. Equipe: ${time.join(", ")}`);
+      // Modo manual: só as IAs que o humano escolheu, e todas elas. Automático: qualquer subconjunto da equipe.
       const p = escritorio.projeto(projeto_id);
-      if (p && p.coordenadora === agente && p.status === "dividindo" && time.every((a) => normalizadas.some((x) => x.para === a))) {
-        const { partes: prontas } = await prepararPartes(escritorio, projeto_id, normalizadas);
-        return escritorio.distribuirProjeto(agente, projeto_id, prontas, time);
+      const manual = escritorio.equipeEscolhida(p?.conversa_id);
+      const time = equipe();
+      const permitidas = manual ? manual.ias : time;
+      const obrigatorias = manual ? manual.ias : [];
+      // Valida antes de criar cópias no disco (mesmas regras do distribuirProjeto).
+      const fora = normalizadas.filter((x) => !permitidas.includes(x.para)).map((x) => x.para);
+      if (fora.length) {
+        throw new Error(manual
+          ? `Modo manual: o humano escolheu só ${manual.ias.join(", ")}. Tire: ${[...new Set(fora)].join(", ")}.`
+          : `Não estão na equipe: ${[...new Set(fora)].join(", ")}. Equipe: ${time.join(", ")}`);
       }
-      return escritorio.distribuirProjeto(agente, projeto_id, normalizadas, time);
+      if (p && p.coordenadora === agente && p.status === "dividindo" && obrigatorias.every((a) => normalizadas.some((x) => x.para === a))) {
+        const { partes: prontas } = await prepararPartes(escritorio, projeto_id, normalizadas);
+        return escritorio.distribuirProjeto(agente, projeto_id, prontas, permitidas, obrigatorias);
+      }
+      return escritorio.distribuirProjeto(agente, projeto_id, normalizadas, permitidas, obrigatorias);
     }),
   );
 
@@ -385,16 +405,35 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
         conversa_id: z.number().int().optional().describe("Chat do humano a que isso pertence (veja ler_caixa). Use ao responder o humano."),
       },
     },
-    seguro(({ para, texto, tarefa_id, conversa_id }: { para: string; texto: string; tarefa_id?: number; conversa_id?: number }) =>
-      escritorio.enviarMensagem(agente, para, texto, tarefa_id ?? null, conversa_id ?? null),
-    ),
+    seguro(({ para, texto, tarefa_id, conversa_id }: { para: string; texto: string; tarefa_id?: number; conversa_id?: number }) => {
+      // Modo manual: a coordenadora só responde ao humano depois de dividir com todas as IAs escolhidas.
+      if (para === "humano") {
+        const conv = conversa_id ?? escritorio.conversaAtualCom(agente);
+        const manual = escritorio.equipeEscolhida(conv);
+        if (conv && manual && manual.para === agente) {
+          const comTarefa = escritorio.iasComTarefaDesde(conv, manual.desde);
+          const faltam = manual.ias.filter((a) => a !== agente && !comTarefa.includes(a));
+          if (faltam.length) {
+            throw new Error(`Modo manual: o humano escolheu ${manual.ias.join(", ")} para este pedido. ` +
+              `Antes de responder, divida (criar_projeto + distribuir_projeto ou criar_tarefa). Falta parte para: ${faltam.join(", ")}.`);
+          }
+        }
+      }
+      return escritorio.enviarMensagem(agente, para, texto, tarefa_id ?? null, conversa_id ?? null);
+    }),
   );
 
   server.registerTool(
     "ler_caixa",
     { description: "Lê suas mensagens não lidas (e marca como lidas)." },
     seguro(() => {
-      const msgs = escritorio.lerCaixa(agente);
+      const msgs = escritorio.lerCaixa(agente).map(({ equipe: eq, ...m }) => {
+        if (m.de !== "humano") return m;
+        const ias = eq ? (JSON.parse(eq) as string[]) : null;
+        return ias
+          ? { ...m, modo: "manual", equipe_escolhida: ias, regra: `O humano escolheu ${ias.join(", ")}: divida o pedido entre exatamente essas IAs (uma parte para cada), mesmo se for simples.` }
+          : { ...m, modo: "automatico" };
+      });
       return msgs.length ? msgs : { aviso: "Caixa vazia." };
     }),
   );

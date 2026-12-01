@@ -43,6 +43,8 @@ export interface Mensagem {
   texto: string;
   tarefa_id: number | null;
   conversa_id: number | null;
+  /** Modo manual: JSON com as IAs que o humano escolheu para este pedido. null = automático. */
+  equipe?: string | null;
   lida: number;
   criada_em: string;
 }
@@ -179,7 +181,7 @@ export function abrirBanco(arquivo = process.env.KTN_DB ?? path.resolve("office.
   }
   const novas: [string, string][] = [
     ["conversas", "pasta TEXT"], ["tarefas", "pasta TEXT"], ["tarefas", "branch TEXT"], ["tarefas", "base TEXT"],
-    ["projetos", "pasta_final TEXT"], ["projetos", "branch_final TEXT"], ["tarefas", "revisa INTEGER"], ["tarefas", "modelo_usado TEXT"], ["mensagens", "modelo TEXT"],
+    ["projetos", "pasta_final TEXT"], ["projetos", "branch_final TEXT"], ["tarefas", "revisa INTEGER"], ["tarefas", "modelo_usado TEXT"], ["mensagens", "modelo TEXT"], ["mensagens", "equipe TEXT"],
     ["agentes", "cota_percentual INTEGER"], ["agentes", "cota_renova INTEGER"], ["agentes", "cota_lida_em INTEGER"],
     ["agentes", "sem_cota_ate INTEGER"], ["agentes", "limite_5h INTEGER"],
   ];
@@ -329,6 +331,7 @@ export class Escritorio {
     texto: string,
     tarefaId: number | null = null,
     conversaId: number | null = null,
+    equipe: string[] | null = null,
   ): Mensagem {
     // Resposta pro humano sem chat informado: vai pro último chat em que o humano falou com essa IA.
     let conversa = conversaId;
@@ -339,11 +342,30 @@ export class Escritorio {
       this.db.prepare(`UPDATE conversas SET atualizada_em = datetime('now') WHERE id = ?`).run(conversa);
     }
     const info = this.db
-      .prepare(`INSERT INTO mensagens (de, para, texto, tarefa_id, conversa_id) VALUES (?, ?, ?, ?, ?)`)
-      .run(de, para, texto, tarefaId, conversa);
+      .prepare(`INSERT INTO mensagens (de, para, texto, tarefa_id, conversa_id, equipe) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(de, para, texto, tarefaId, conversa, equipe?.length ? JSON.stringify(equipe) : null);
     const m = this.db.prepare(`SELECT * FROM mensagens WHERE id = ?`).get(info.lastInsertRowid) as Mensagem;
     if (para === "humano") this.avisarHumano({ titulo: de === "escritorio" ? "KTN Office" : `${de} respondeu`, texto, urgente: false });
     return m;
+  }
+
+  /**
+   * Modo manual do último pedido do humano neste chat: as IAs que ele escolheu e a quem pediu.
+   * null = modo automático (a coordenadora decide quem participa).
+   */
+  equipeEscolhida(conversaId: number | null | undefined): { ias: string[]; para: string; desde: string } | null {
+    if (!conversaId) return null;
+    const m = this.db
+      .prepare(`SELECT para, equipe, criada_em FROM mensagens WHERE conversa_id = ? AND de = 'humano' ORDER BY id DESC LIMIT 1`)
+      .get(conversaId) as { para: string; equipe: string | null; criada_em: string } | undefined;
+    if (!m?.equipe) return null;
+    try { return { ias: JSON.parse(m.equipe), para: m.para, desde: m.criada_em }; } catch { return null; }
+  }
+
+  /** IAs que já receberam alguma tarefa neste chat desde um momento (para conferir a divisão manual). */
+  iasComTarefaDesde(conversaId: number, desde: string): string[] {
+    const rs = this.db.prepare(`SELECT DISTINCT para FROM tarefas WHERE conversa_id = ? AND criada_em >= ? AND para IS NOT NULL`).all(conversaId, desde) as { para: string }[];
+    return rs.map((r) => r.para);
   }
 
   // ---------- Chats (conversas com o humano) ----------
@@ -666,16 +688,20 @@ export class Escritorio {
    * Distribui o projeto: uma parte por IA da equipe (incluindo a coordenadora).
    * `equipe` é quem está disponível agora; toda IA da equipe precisa receber pelo menos uma parte.
    */
-  distribuirProjeto(coordenadora: string, id: number, partes: ParteProjeto[], equipe: string[]): Tarefa[] {
+  /**
+   * `equipe`: quem pode receber parte. `obrigatorias`: quem PRECISA receber (no modo manual, as escolhidas;
+   * no automático, ninguém em especial: a coordenadora escolhe uma IA ou todas).
+   */
+  distribuirProjeto(coordenadora: string, id: number, partes: ParteProjeto[], equipe: string[], obrigatorias: string[] = equipe): Tarefa[] {
     const p = this.projeto(id);
     if (!p) throw new Error(`Projeto #${id} não existe.`);
     if (p.coordenadora !== coordenadora) throw new Error(`Só ${p.coordenadora} distribui o projeto #${id}.`);
     if (p.status !== "dividindo") throw new Error(`Projeto #${id} já foi distribuído (status: ${p.status}).`);
     const fora = partes.filter((x) => !equipe.includes(x.para)).map((x) => x.para);
     if (fora.length) throw new Error(`Não estão na equipe: ${[...new Set(fora)].join(", ")}. Equipe: ${equipe.join(", ")}`);
-    const semParte = equipe.filter((a) => !partes.some((x) => x.para === a));
+    const semParte = obrigatorias.filter((a) => !partes.some((x) => x.para === a));
     if (semParte.length) {
-      throw new Error(`Toda IA da equipe precisa de uma parte (inclusive você). Faltou: ${semParte.join(", ")}.`);
+      throw new Error(`Toda IA escolhida precisa de uma parte. Faltou: ${semParte.join(", ")}.`);
     }
     const criar = this.db.transaction(() => {
       const tarefas = partes.map((x) => {

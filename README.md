@@ -128,6 +128,12 @@ Detalhes:
   *Testar modelos* descobre o que o seu plano libera; o que responder fica marcado, e você desmarca o que não quiser.
 - **Quadro de tarefas**, **conversa da equipe** e **linha do tempo** do que cada IA fez.
 
+### Automático ou manual: quem trabalha em cada pedido
+No rodapé do chat, ao lado da coordenadora:
+- **Automático** (padrão): a coordenadora decide. Pergunta simples, responde sozinha; assunto específico, chama a IA mais forte nele; trabalho pesado, divide com todas.
+- **Manual**: você marca as IAs (pelo menos uma, pode ser só a coordenadora). Ela é **obrigada** a dar uma parte para cada marcada, e só para elas: o Office recusa resposta ao humano antes de dividir e recusa parte para IA não marcada.
+- O pedido mostra embaixo "Manual: Claude, Codex", para você lembrar quem foi escolhido.
+
 ### Projetos: dividir → fazer → merge
 Quando você pede algo grande no chat, a coordenadora:
 1. abre um projeto (`criar_projeto`) e vê quem está na equipe;

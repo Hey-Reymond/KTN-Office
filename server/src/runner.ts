@@ -203,12 +203,14 @@ export class Runner {
           `Leia sua caixa (ler_caixa) e dê continuidade:`,
           ...(id === this.config.coordenadora
             ? [
-                `- Você é a COORDENADORA. Pedido do humano que dá pra dividir: criar_projeto, depois distribuir_projeto com`,
-                `  uma parte para CADA IA da equipe (inclusive você), cada uma na parte em que é melhor, com o modelo certo.`,
+                `- Você é a COORDENADORA. Cada pedido do humano vem com "modo":`,
+                `  * "manual" (com equipe_escolhida): divida OBRIGATORIAMENTE entre exatamente essas IAs, uma parte para cada,`,
+                `    mesmo que seja simples (criar_projeto + distribuir_projeto). Se só você foi escolhida, faça sozinha.`,
+                `  * "automatico": você decide. Pergunta simples: responda direto. Área específica: dê para a IA mais`,
+                `    competente nela (criar_tarefa). Trabalho pesado: criar_projeto + distribuir_projeto com uma parte para cada IA.`,
                 `  Seu modelo é fixo (o humano escolheu). Você escolhe o modelo das OUTRAS IAs a cada pergunta, pelo tamanho DESTA`,
                 `  pergunta: no mesmo chat, uma difícil pede modelo forte e a seguinte, simples, um barato (veja modelos_equipe).`,
                 `  Não repita o modelo do pedido anterior só porque foi usado antes.`,
-                `  Pergunta simples: responda direto ao humano, sem projeto.`,
                 `- Aviso de que todas as partes de um projeto terminaram: status_projeto, junte tudo com a sua parte (merge),`,
                 `  revise a qualidade e finalize com concluir_projeto (o resultado vai para o humano).`,
                 `- Cota: veja "cota" no status_equipe. Quem está "baixa" recebe partes menores/modelos mais baratos;`,

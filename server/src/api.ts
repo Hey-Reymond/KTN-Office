@@ -2,7 +2,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Escritorio } from "./db.js";
-import { detectarEquipe, localizar, type Deteccao } from "./equipe/detectar.js";
+import { detectarEquipe, equipeAtiva, localizar, type Deteccao } from "./equipe/detectar.js";
 import { conectarAoOffice, liberarFerramentasOffice, planejarInstalacao, planejarInstalacaoGh } from "./equipe/instalar.js";
 import { GerenciadorInstalacoes, GerenciadorLoginGh } from "./equipe/instalador-rapido.js";
 import { catalogoComEstado, testarModelos, type ProgressoTeste } from "./equipe/modelos.js";
@@ -331,8 +331,17 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
         conversa = escritorio.criarConversa(texto.split("\n")[0].slice(0, 50)).id;
       }
       // Anexos vão para a biblioteca: ficam disponíveis para todas as IAs e todos os chats.
+      // Modo manual: o humano escolhe quais IAs participam (pelo menos uma). Sem lista = automático.
+      let equipeEscolhida: string[] | null = null;
+      if (Array.isArray(req.body?.equipe)) {
+        const ativas = equipeAtiva(escritorio.lerConfig<string[]>("foraDaEquipe", []));
+        equipeEscolhida = [...new Set(req.body.equipe.map((x: unknown) => String(x).trim().toLowerCase()).filter(Boolean))] as string[];
+        if (!equipeEscolhida.length) throw new Error("No modo manual, escolha pelo menos uma IA.");
+        const fora = equipeEscolhida.filter((a) => !ativas.includes(a));
+        if (fora.length) throw new Error(`Não estão na equipe: ${fora.join(", ")}.`);
+      }
       const salvos = await salvarAnexos(pastaDoChat(escritorio, conversa), anexos, pastaAnexos(escritorio, conversa));
-      return escritorio.enviarMensagem("humano", para, texto + textoAnexos(salvos), null, conversa);
+      return escritorio.enviarMensagem("humano", para, texto + textoAnexos(salvos), null, conversa, equipeEscolhida);
     }),
   );
 

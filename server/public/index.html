@@ -166,8 +166,8 @@
   /* ---------- Painel de atividade ---------- */
   .atividade { width: 340px; border-left: 1px solid var(--linha); background: var(--lateral); display: flex; flex-direction: column; height: 100vh; }
   .atividade[hidden] { display: none; }
-  .abas { display: flex; gap: 4px; padding: 12px 12px 0; border-bottom: 1px solid var(--linha); min-height: 58px; align-items: flex-end; }
-  .aba { border: 0; background: transparent; padding: 8px 12px; color: var(--suave); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .abas { display: flex; gap: 0; padding: 12px 8px 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linha); min-height: 58px; align-items: flex-end; }
+  .aba { border: 0; background: transparent; padding: 8px 6px; font-size: 13px; white-space: nowrap; flex: 1 0 auto; color: var(--suave); border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .aba[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--acento); }
   .conteudoAba { flex: 1; overflow-y: auto; padding: 14px; }
   .conteudoAba[hidden] { display: none; }
@@ -330,6 +330,22 @@
 .escolhaTema label:has(input:checked) { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
 .compositor { position: relative; }
 .menuReceitas { position: absolute; bottom: calc(100% - 6px); left: 0; z-index: 20; width: min(420px, 100%); max-height: 360px; overflow: auto; padding: 6px; border: 1px solid var(--borda); border-radius: 12px; background: var(--fundo-2, var(--fundo)); box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+.seletorModo { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border: 0; border-radius: 9px; background: none; color: var(--suave); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.seletorModo:hover, .seletorModo[aria-expanded="true"] { background: var(--hover, rgba(127,127,127,.12)); color: var(--texto); }
+.seletorModo .avs { display: inline-flex; }
+.seletorModo .avs > * + * { margin-left: -5px; }
+.painelModo { position: absolute; bottom: calc(100% - 6px); right: 0; z-index: 20; width: min(380px, 100%); padding: 8px; border: 1px solid var(--borda); border-radius: 12px; background: var(--fundo-2, var(--fundo)); box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+.opcaoModo { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; }
+.opcaoModo:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.opcaoModo input { margin-top: 3px; accent-color: var(--acento); }
+.opcaoModo small { display: block; color: var(--fraco); font-size: 12px; margin-top: 2px; line-height: 1.4; }
+.listaModo { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; padding: 4px 8px 6px 34px; }
+.listaModo[hidden] { display: none; }
+.listaModo label { display: flex; align-items: center; gap: 7px; padding: 5px 4px; font-size: 13px; cursor: pointer; border-radius: 6px; }
+.listaModo label:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.listaModo input { accent-color: var(--acento); }
+.avisoModo { color: var(--aviso, #e0a040); font-size: 12px; padding: 0 8px 6px 34px; }
+.escolhaPedido { font-size: 11.5px; color: var(--fraco); margin-top: 4px; text-align: right; }
 .menuReceitas button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; font: inherit; }
 .menuReceitas button:hover, .menuReceitas button:focus-visible { background: var(--hover, rgba(127,127,127,.12)); }
 .menuReceitas small { display: block; color: var(--fraco); font-size: 12px; }
@@ -397,6 +413,14 @@
     <div class="faixaProjeto" id="faixaProjeto"></div>
     <form class="compositor" id="formChat">
       <div class="menuReceitas" id="menuReceitas" role="menu" hidden></div>
+      <div class="painelModo" id="painelModo" role="dialog" aria-label="Quem trabalha neste pedido" hidden>
+        <label class="opcaoModo"><input type="radio" name="modoEquipe" value="auto">
+          <span><b>Automático</b><small>A coordenadora decide: responde sozinha, chama a IA mais forte no assunto ou divide com todas num trabalho pesado.</small></span></label>
+        <label class="opcaoModo"><input type="radio" name="modoEquipe" value="manual">
+          <span><b>Manual</b><small>Você escolhe. A coordenadora é obrigada a dar uma parte para cada IA marcada, e só para elas.</small></span></label>
+        <div class="listaModo" id="listaModo"></div>
+        <div class="avisoModo" id="avisoModo" hidden>Marque pelo menos uma IA.</div>
+      </div>
       <div class="caixaTexto" id="caixaTexto">
         <div class="anexosPendentes" id="anexosPendentes"></div>
         <textarea id="texto" rows="1" placeholder="Peça algo pra equipe…" aria-label="Mensagem"></textarea>
@@ -405,6 +429,7 @@
           <button class="botaoIcone" type="button" id="btnAnexar" title="Anexar arquivos (ou arraste / cole aqui)" aria-label="Anexar arquivos"><svg><use href="#i-clipe"/></svg></button>
           <input type="file" id="arquivo" multiple hidden>
           <span class="espaco"></span>
+          <button class="seletorModo" type="button" id="btnModoEquipe" aria-haspopup="dialog" aria-expanded="false" title="Quem trabalha no próximo pedido"></button>
           <label class="seletorCoord" title="Quem coordena a equipe neste momento, e com qual modelo">
             <span id="avCoord"></span>
             <select id="selCoord" aria-label="Coordenadora e modelo"></select>
@@ -777,6 +802,7 @@ function render() {
   $("#expediente").checked = e.runner.ligado;
   $("#expedienteTxt").textContent = e.runner.ligado ? "Expediente ligado" : "Expediente desligado";
   desenharSeletorCoord(e, naEquipe);
+  equipeDisponivel = naEquipe; desenharModo();
   $("#dicaExpediente").textContent = e.runner.ligado ? "" : "O expediente está desligado. Ligue no topo para a equipe responder.";
 
   // Conversa (só redesenha quando muda, pra não pular a rolagem)
@@ -790,7 +816,10 @@ function render() {
     const pedidos = msgs.filter((m) => m.de === "humano" || m.de === "agenda");
     const html = [];
     msgs.forEach((m, i) => {
-      if (m.de === "humano") html.push(`<div class="msg eu"><div class="bolha">${esc(m.texto)}</div></div>`);
+      if (m.de === "humano") {
+        let escolha = ""; try { escolha = m.equipe ? JSON.parse(m.equipe).map(nome).join(", ") : ""; } catch {}
+        html.push(`<div class="msg eu"><div><div class="bolha">${esc(m.texto)}</div>${escolha ? `<div class="escolhaPedido" title="Modo manual: a coordenadora foi obrigada a dividir entre estas IAs">Manual: ${esc(escolha)}</div>` : ""}</div></div>`);
+      }
       else if (m.de === "agenda") html.push(`<div class="msg eu"><div class="bolha" style="opacity:.85">${esc(m.texto)}</div></div>`);
       else if (m.de === "escritorio") html.push(`<div class="msg sistema">${esc(m.texto)}</div>`);
       else html.push(`<div class="msg">${avatar(m.de)}<div class="corpo"><div class="quem"><b>${esc(nome(m.de))}</b>${m.modelo ? `<span class="selo" title="Modelo usado nesta resposta">${esc(m.modelo)}</span>` : ""}${hora(m.criada_em)}</div><div class="md">${md(m.texto)}</div></div></div>`);
@@ -1104,9 +1133,11 @@ texto.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftK
 $("#formChat").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const t = texto.value.trim(); if (!t && !anexos.length) return;
+  const manual = modoEquipe.modo === "manual";
+  if (manual && !iasManuais().length) { avisar("No modo manual, marque pelo menos uma IA."); $("#btnModoEquipe").click(); return; }
   $("#btnEnviar").disabled = true;
   try {
-    const m = await api("mensagem", { texto: t, conversa_id: conversaAtual, anexos: anexos.map(({ nome, dados }) => ({ nome, dados })) });
+    const m = await api("mensagem", { texto: t, conversa_id: conversaAtual, anexos: anexos.map(({ nome, dados }) => ({ nome, dados })), ...(manual ? { equipe: iasManuais() } : {}) });
     texto.value = ""; anexos = []; renderAnexos();
     if (m.conversa_id !== conversaAtual) { conversaAtual = m.conversa_id; try { localStorage.setItem("ktn-chat", String(m.conversa_id)); } catch {} memoriaCarregada = null; }
     await atualizar(); $("#rolagem").scrollTop = 1e9;
@@ -1268,12 +1299,53 @@ $("#fio").addEventListener("click", async (ev) => {
   const pedido = estado.mensagens.find((m) => m.id === Number(b.dataset.todaEquipe)); if (!pedido) return;
   b.disabled = true;
   try {
-    await api("mensagem", { texto: `Divida este pedido entre TODA a equipe (uma parte para cada IA, inclusive você), cada uma pelo ângulo em que é melhor, e junte as respostas no final:\n\n${pedido.texto}`, conversa_id: conversaAtual });
+    await api("mensagem", { texto: `Divida este pedido entre TODA a equipe, cada uma pelo ângulo em que é melhor, e junte as respostas no final:\n\n${pedido.texto}`, conversa_id: conversaAtual, equipe: equipeDisponivel.map((d) => d.id) });
   } catch (e) { avisar(e.message); b.disabled = false; }
   atualizar();
 });
 
 // ---------- Coordenadora (escolhida no rodapé do chat, como o seletor de modelo do Claude) ----------
+// ---------- Modo da equipe: automático (a coordenadora decide) ou manual (você escolhe as IAs) ----------
+let modoEquipe = { modo: "auto", ias: [] };
+try { modoEquipe = { ...modoEquipe, ...JSON.parse(localStorage.getItem("ktn-modo-equipe") || "{}") }; } catch {}
+let equipeDisponivel = [];
+function guardarModo() { try { localStorage.setItem("ktn-modo-equipe", JSON.stringify(modoEquipe)); } catch {} }
+function iasManuais() { return modoEquipe.ias.filter((id) => equipeDisponivel.some((d) => d.id === id)); }
+function desenharModo() {
+  const b = $("#btnModoEquipe");
+  if (modoEquipe.modo === "manual") {
+    const ias = iasManuais();
+    b.innerHTML = `<span class="avs">${ias.map((id) => avatar(id, "mini")).join("")}</span>Manual${ias.length ? ` · ${ias.length} IA${ias.length > 1 ? "s" : ""}` : ": escolha"}`;
+  } else b.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4.5"/></svg>Automático`;
+  for (const r of document.querySelectorAll('[name="modoEquipe"]')) r.checked = r.value === modoEquipe.modo;
+  const lista = $("#listaModo");
+  lista.hidden = modoEquipe.modo !== "manual";
+  if (!$("#painelModo").contains(document.activeElement) || !lista.children.length) {
+    lista.innerHTML = equipeDisponivel.map((d) => `<label><input type="checkbox" value="${esc(d.id)}" ${modoEquipe.ias.includes(d.id) ? "checked" : ""}>${avatar(d.id, "mini")}${esc(nome(d.id))}${d.id === estado?.runner?.coordenadora ? ' <small style="color:var(--fraco)">(coord.)</small>' : ""}</label>`).join("");
+  }
+  $("#avisoModo").hidden = !(modoEquipe.modo === "manual" && !iasManuais().length);
+}
+$("#btnModoEquipe").addEventListener("click", () => {
+  const p = $("#painelModo"); p.hidden = !p.hidden;
+  $("#btnModoEquipe").setAttribute("aria-expanded", String(!p.hidden));
+  if (!p.hidden) { desenharModo(); p.querySelector("input:checked")?.focus(); }
+});
+$("#painelModo").addEventListener("change", (ev) => {
+  if (ev.target.name === "modoEquipe") {
+    modoEquipe.modo = ev.target.value;
+    // Primeira vez no manual: já marca a coordenadora, para nunca ficar vazio.
+    if (modoEquipe.modo === "manual" && !iasManuais().length && estado?.runner?.coordenadora) modoEquipe.ias = [estado.runner.coordenadora];
+    $("#listaModo").innerHTML = ""; // redesenha as caixinhas com a escolha atual
+  } else if (ev.target.type === "checkbox") {
+    modoEquipe.ias = [...$("#listaModo").querySelectorAll("input:checked")].map((i) => i.value);
+  }
+  guardarModo(); desenharModo();
+});
+document.addEventListener("click", (ev) => {
+  if (!ev.target.closest("#painelModo, #btnModoEquipe")) { $("#painelModo").hidden = true; $("#btnModoEquipe").setAttribute("aria-expanded", "false"); }
+});
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && !$("#painelModo").hidden) { $("#painelModo").hidden = true; $("#btnModoEquipe").focus(); } });
+
 function desenharSeletorCoord(e, naEquipe) {
   const sel = $("#selCoord");
   if (document.activeElement === sel) return; // não troca a lista enquanto a pessoa escolhe

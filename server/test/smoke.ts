@@ -89,8 +89,7 @@ try {
   // Projeto: uma parte por IA da equipe, inclusive a coordenadora
   const proj = (await claude.chamar("criar_projeto", { titulo: "Landing page", pedido: "faça uma landing" })).dados;
   assert.deepEqual(proj.equipe.map((x: { ia: string }) => x.ia).sort(), ["antigravity", "claude"]);
-  const faltou = await claude.chamar("distribuir_projeto", { projeto_id: proj.projeto.id, partes: [{ para: "antigravity", titulo: "pesquisa" }] });
-  assert.ok(faltou.erro && /Faltou: claude/.test(faltou.dados), "coordenadora também precisa de uma parte");
+  assert.equal(proj.modo, "automatico");
   const intruso = await claude.chamar("distribuir_projeto", { projeto_id: proj.projeto.id, partes: [
     { para: "claude", titulo: "a" }, { para: "antigravity", titulo: "b" }, { para: "codex", titulo: "c" }] });
   assert.ok(intruso.erro && /Não estão na equipe: codex/.test(intruso.dados), "não manda parte pra quem não está instalado");
@@ -104,6 +103,31 @@ try {
   // Chats: histórico e memória que as IAs podem ler
   const { abrirBanco, Escritorio } = await import("../src/db.js");
   const direto = new Escritorio(abrirBanco(path.join(dir, "teste.db")));
+
+  // Modo manual: o humano escolhe as IAs e a coordenadora é obrigada a dividir entre elas
+  {
+    const chatM = direto.criarConversa("Manual");
+    direto.enviarMensagem("humano", "claude", "compare 3 notebooks", null, chatM.id, ["antigravity"]);
+    const caixa = (await claude.chamar("ler_caixa")).dados as { modo?: string; equipe_escolhida?: string[] }[];
+    assert.deepEqual(caixa.at(-1)?.equipe_escolhida, ["antigravity"], "ler_caixa mostra a escolha do humano");
+    const cedo = await claude.chamar("mandar_mensagem", { para: "humano", texto: "respondi sozinha", conversa_id: chatM.id });
+    assert.ok(cedo.erro && /Falta parte para: antigravity/.test(cedo.dados), "não responde antes de dividir");
+    const pm = (await claude.chamar("criar_projeto", { titulo: "Notebooks", conversa_id: chatM.id })).dados;
+    assert.equal(pm.modo, "manual");
+    assert.deepEqual(pm.equipe.map((x: { ia: string }) => x.ia), ["antigravity"]);
+    const intrusa = await claude.chamar("distribuir_projeto", { projeto_id: pm.projeto.id, partes: [{ para: "claude", titulo: "a" }, { para: "antigravity", titulo: "b" }] });
+    assert.ok(intrusa.erro && /escolheu só antigravity/.test(intrusa.dados), "não usa IA que o humano não escolheu");
+    const semEla = await claude.chamar("criar_tarefa", { titulo: "x", para: "codex" });
+    assert.ok(semEla.erro && /Modo manual/.test(semEla.dados));
+    assert.equal((await claude.chamar("distribuir_projeto", { projeto_id: pm.projeto.id, partes: [{ para: "antigravity", titulo: "specs" }] })).dados.length, 1);
+    assert.ok(!(await claude.chamar("mandar_mensagem", { para: "humano", texto: "dividi", conversa_id: chatM.id })).erro, "depois de dividir pode responder");
+    // Automático: subconjunto é permitido (só a IA mais competente)
+    const chatA2 = direto.criarConversa("Auto");
+    direto.enviarMensagem("humano", "claude", "traduza isso", null, chatA2.id);
+    await claude.chamar("ler_caixa");
+    const pa = (await claude.chamar("criar_projeto", { titulo: "Tradução", conversa_id: chatA2.id })).dados;
+    assert.equal((await claude.chamar("distribuir_projeto", { projeto_id: pa.projeto.id, partes: [{ para: "antigravity", titulo: "traduzir" }] })).dados.length, 1, "automático: pode ser uma IA só");
+  }
   const chatA = direto.criarConversa("Landing");
   direto.enviarMensagem("humano", "claude", "quero tons de azul", null, chatA.id);
   const hist = (await claude.chamar("historico_conversa", { conversa_id: chatA.id })).dados;
