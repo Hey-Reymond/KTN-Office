@@ -30,6 +30,7 @@ app.post("/mcp", async (req, res) => {
 
 // API falsa: na 1ª volta pede ferramentas, na 2ª responde texto
 const chamadas: any[] = [];
+app.get("/catalogo", (_req, res) => res.json([{ id: "openai/gpt-x" }, { id: "deepseek/r" }])); // formato do GitHub Models
 app.get("/v1/models", (req, res) => res.json({ data: [{ id: "modelo-b" }, { id: "modelo-a" }], auth: req.headers.authorization }));
 app.post("/v1/chat/completions", (req, res) => {
   chamadas.push({ tipo: "openai", corpo: req.body, auth: req.headers.authorization });
@@ -110,6 +111,9 @@ try {
 
   // Listar modelos (detecção automática)
   assert.deepEqual(await listarModelosApi("openai", `${base}/v1`), ["modelo-a", "modelo-b"]);
+  assert.deepEqual(await listarModelosApi("openai", `${base}/v1`, undefined, `${base}/catalogo`), ["deepseek/r", "openai/gpt-x"], "lista direta (GitHub Models)");
+  const { PROVEDORES } = await import("../src/equipe/apis.js");
+  for (const id of ["github", "xai", "deepseek", "cerebras"]) assert.ok(PROVEDORES[id]?.baseUrl.startsWith("https://"), id);
   console.log("OK: IAs por API (OpenAI-compatível e Anthropic, ferramentas do escritório e de arquivos, chave local, cota).");
 } finally {
   srv.close();

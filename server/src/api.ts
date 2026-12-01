@@ -258,7 +258,7 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
       const chave = String(req.body?.chave ?? "").trim() || (req.body?.id ? chaveDe(String(req.body.id)) : undefined);
       if (prov.precisaChave && !chave) throw new Error("Cole a chave da API primeiro.");
       try {
-        return { modelos: await listarModelosApi(prov.tipo, baseUrl, chave) };
+        return { modelos: await listarModelosApi(prov.tipo, baseUrl, chave, baseUrl === prov.baseUrl ? prov.modelosUrl : undefined) };
       } catch (e) {
         throw new Error(`Não consegui listar os modelos: ${e instanceof Error ? e.message : e}. ${prov.local ? prov.dica : "Confira a chave."}`);
       }

@@ -176,7 +176,9 @@ pega tarefas, conversa pelo escritório e lê/escreve arquivos **só dentro da p
 | Ollama / LM Studio | não | roda no seu PC, grátis |
 | OpenRouter | sim | uma chave, centenas de modelos (alguns grátis) |
 | Gemini API, Groq | sim | têm cota grátis |
-| OpenAI, Anthropic, DeepSeek, Mistral | sim | cobrado por uso |
+| GitHub Models | token do GitHub | grátis com limite (mais com Copilot/Student) |
+| Cerebras, Hugging Face | sim | têm cota grátis |
+| OpenAI, Anthropic, DeepSeek, xAI (Grok), Mistral, Together, Fireworks, Moonshot (Kimi), Alibaba (Qwen) | sim | cobrado por uso |
 | Outro | opcional | qualquer servidor compatível com OpenAI |
 
 > ⚠️ **Experimental:** ainda não testado com provedores reais (só com um servidor de teste).

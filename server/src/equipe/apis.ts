@@ -22,6 +22,8 @@ export interface Provedor {
   /** Onde pegar a chave / instalar. */
   dica: string;
   local?: boolean;
+  /** Onde listar os modelos, quando não é {baseUrl}/models. */
+  modelosUrl?: string;
 }
 
 export const PROVEDORES: Record<string, Provedor> = {
@@ -32,6 +34,14 @@ export const PROVEDORES: Record<string, Provedor> = {
   gemini: { nome: "Gemini API", tipo: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", precisaChave: true, dica: "Chave em aistudio.google.com/apikey (tem cota grátis)." },
   anthropic: { nome: "Anthropic API", tipo: "anthropic", baseUrl: "https://api.anthropic.com", precisaChave: true, dica: "Chave em console.anthropic.com (cobrado por uso, separado do plano do Claude)." },
   deepseek: { nome: "DeepSeek", tipo: "openai", baseUrl: "https://api.deepseek.com/v1", precisaChave: true, dica: "Chave em platform.deepseek.com." },
+  github: { nome: "GitHub Models", tipo: "openai", baseUrl: "https://models.github.ai/inference", modelosUrl: "https://models.github.ai/catalog/models", precisaChave: true, dica: "Token do GitHub com permissão 'models: read' (github.com/settings/tokens). Uso grátis com limite; mais com Copilot/Student." },
+  xai: { nome: "xAI (Grok)", tipo: "openai", baseUrl: "https://api.x.ai/v1", precisaChave: true, dica: "Chave em console.x.ai." },
+  cerebras: { nome: "Cerebras", tipo: "openai", baseUrl: "https://api.cerebras.ai/v1", precisaChave: true, dica: "Chave em cloud.cerebras.ai (tem cota grátis, muito rápido)." },
+  huggingface: { nome: "Hugging Face", tipo: "openai", baseUrl: "https://router.huggingface.co/v1", precisaChave: true, dica: "Token em huggingface.co/settings/tokens (tem crédito grátis mensal)." },
+  together: { nome: "Together AI", tipo: "openai", baseUrl: "https://api.together.xyz/v1", precisaChave: true, dica: "Chave em api.together.ai." },
+  fireworks: { nome: "Fireworks AI", tipo: "openai", baseUrl: "https://api.fireworks.ai/inference/v1", precisaChave: true, dica: "Chave em fireworks.ai." },
+  moonshot: { nome: "Moonshot (Kimi)", tipo: "openai", baseUrl: "https://api.moonshot.ai/v1", precisaChave: true, dica: "Chave em platform.moonshot.ai." },
+  qwen: { nome: "Alibaba (Qwen)", tipo: "openai", baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", precisaChave: true, dica: "Chave no Alibaba Cloud Model Studio (DashScope internacional)." },
   groq: { nome: "Groq", tipo: "openai", baseUrl: "https://api.groq.com/openai/v1", precisaChave: true, dica: "Chave em console.groq.com (tem cota grátis)." },
   mistral: { nome: "Mistral", tipo: "openai", baseUrl: "https://api.mistral.ai/v1", precisaChave: true, dica: "Chave em console.mistral.ai." },
   outro: { nome: "Outro (compatível com OpenAI)", tipo: "openai", baseUrl: "", precisaChave: false, dica: "Qualquer servidor com /v1/chat/completions." },
@@ -80,11 +90,11 @@ function cabecalhos(tipo: TipoProvedor, chave?: string): Record<string, string> 
 }
 
 /** Lista os modelos que o provedor libera para essa chave (detecção automática). */
-export async function listarModelosApi(tipo: TipoProvedor, baseUrl: string, chave?: string): Promise<string[]> {
+export async function listarModelosApi(tipo: TipoProvedor, baseUrl: string, chave?: string, modelosUrl?: string): Promise<string[]> {
   const base = semBarra(baseUrl);
-  const url = tipo === "anthropic" ? `${base}/v1/models?limit=100` : `${base}/models`;
+  const url = modelosUrl || (tipo === "anthropic" ? `${base}/v1/models?limit=100` : `${base}/models`);
   const j = await pedir(url, undefined, cabecalhos(tipo, chave), AbortSignal.timeout(15_000));
-  const lista: any[] = j?.data ?? j?.models ?? [];
+  const lista: any[] = Array.isArray(j) ? j : (j?.data ?? j?.models ?? []); // alguns (GitHub, Together) devolvem a lista direto
   return lista.map((m) => String(m.id ?? m.name ?? "").replace(/^models\//, "")).filter(Boolean).sort();
 }
 
