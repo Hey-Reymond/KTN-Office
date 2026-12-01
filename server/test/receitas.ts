@@ -5,6 +5,7 @@ import path from "node:path";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "ktn-rc-"));
 process.env.KTN_DADOS = tmp;
+process.env.KTN_BIBLIOTECA = path.join(tmp, "bib");
 const { apagarReceita, listarReceitas, salvarReceita } = await import("../src/receitas.js");
 try {
   const prontas = listarReceitas();

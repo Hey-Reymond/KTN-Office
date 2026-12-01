@@ -12,6 +12,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 
 const tmp = mkdtempSync(path.join(tmpdir(), "ktn-api-"));
 process.env.KTN_DADOS = path.join(tmp, "dados");
+process.env.KTN_BIBLIOTECA = path.join(path.join(tmp, "dados"), "..", "bib");
 const { abrirBanco, Escritorio } = await import("../src/db.js");
 const { criarServidor } = await import("../src/tools.js");
 const { ApiAgent, chaveDe, ferramentasDeArquivo, listarModelosApi, salvarChave } = await import("../src/equipe/apis.js");

@@ -13,6 +13,7 @@ import path from "node:path";
 const ler = (p: string, _c?: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const tmp = mkdtempSync(path.join(tmpdir(), "ktn-git-"));
 process.env.KTN_DADOS = path.join(tmp, "dados");
+process.env.KTN_BIBLIOTECA = path.join(path.join(tmp, "dados"), "..", "bib");
 const repo = path.join(tmp, "meu-projeto");
 const g = (...a: string[]) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" }).trim();
 execFileSync("git", ["init", "-q", "-b", "main", repo]);

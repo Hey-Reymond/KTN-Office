@@ -8,6 +8,7 @@ import path from "node:path";
 import type { Escritorio } from "./db.js";
 import { acharNoPath } from "./equipe/detectar.js";
 import { rodar } from "./equipe/processo.js";
+import { pastaRepo } from "./biblioteca.js";
 
 export interface ConfigGithub {
   ligado?: boolean;
@@ -91,18 +92,21 @@ export async function lerGithub(esc: Escritorio, repo: string, caminho: string):
   return saida.length > LIMITE ? saida.slice(0, LIMITE) + `\n…(cortado, ${saida.length} caracteres; peça páginas menores com ?per_page=)` : saida;
 }
 
-/** Clona o repositório na pasta de trabalho do chat (ou atualiza, se já existir). */
-export async function clonarGithub(esc: Escritorio, repo: string, pastaBase: string): Promise<string> {
+/**
+ * Clona o repositório na biblioteca (repos/<dono>/<repo>), uma vez só para todos os chats e IAs.
+ * Se já foi clonado, só atualiza (git pull).
+ */
+export async function clonarGithub(esc: Escritorio, repo: string): Promise<{ pasta: string; jaTinha: boolean }> {
   const r = await conferirRepo(esc, repo);
-  const destino = path.join(pastaBase, r.split("/")[1]);
-  mkdirSync(pastaBase, { recursive: true });
+  const destino = pastaRepo(esc, r);
+  mkdirSync(path.dirname(destino), { recursive: true });
   if (existsSync(path.join(destino, ".git"))) {
     await rodar("git", ["-C", destino, "pull", "--ff-only"], { timeoutMs: 120_000 });
-    return destino;
+    return { pasta: destino, jaTinha: true };
   }
   if (existsSync(destino)) throw new Error(`Já existe uma pasta ${destino} que não é esse repositório.`);
   await gh(["repo", "clone", r, destino]);
-  return destino;
+  return { pasta: destino, jaTinha: false };
 }
 
 export type AcaoGithub =

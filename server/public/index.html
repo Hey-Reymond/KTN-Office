@@ -196,6 +196,16 @@
   details.resultado .md { margin-top: 8px; font-size: 13.5px; }
   .memoria textarea { width: 100%; min-height: 280px; border: 1px solid var(--linha); background: var(--superficie); border-radius: 10px; padding: 12px; font: 12.5px/1.6 var(--mono); resize: vertical; }
   .memoria p { color: var(--suave); font-size: 12.5px; margin: 0 0 10px; }
+  .biblioteca p { color: var(--suave); font-size: 12.5px; margin: 0 0 10px; }
+  .biblioteca .caminho { color: var(--fraco); font-size: 11.5px; word-break: break-all; margin-top: 10px; }
+  .filtroBib { display: flex; gap: 6px; margin-bottom: 10px; }
+  .filtroBib input { flex: 1; min-width: 0; }
+  .itemBib { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--linha); background: none; color: var(--texto); font: inherit; font-size: 12.5px; cursor: pointer; border-radius: 6px; }
+  .itemBib:hover, .itemBib:focus-visible { background: var(--superficie); }
+  .itemBib .ico { width: 18px; text-align: center; flex: none; }
+  .itemBib .txt { min-width: 0; flex: 1; }
+  .itemBib .nome { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .itemBib .sub { display: block; color: var(--fraco); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .memoria .caminho { color: var(--fraco); font-size: 11.5px; word-break: break-all; margin-top: 10px; }
 
   /* ---------- Botões ---------- */
@@ -412,6 +422,7 @@
       <button class="aba" role="tab" data-aba="projetos" aria-selected="false">Projetos</button>
       <button class="aba" role="tab" data-aba="agenda" aria-selected="false">Agenda</button>
       <button class="aba" role="tab" data-aba="memoria" aria-selected="false">Memória</button>
+      <button class="aba" role="tab" data-aba="biblioteca" aria-selected="false">Biblioteca</button>
     </div>
     <div class="conteudoAba" id="abaAgora"></div>
     <div class="conteudoAba" id="abaProjetos" hidden></div>
@@ -434,6 +445,15 @@
       <textarea id="textoMemoria" placeholder="Ex.: o projeto fica em C:\Users\…\KTN-Office. Prefiro respostas curtas."></textarea>
       <div style="margin-top:8px;display:flex;gap:8px"><button class="btn primario pequeno" id="btnSalvarMemoria">Salvar memória</button></div>
       <div class="caminho" id="arquivoMemoria"></div>
+    </div>
+    <div class="conteudoAba biblioteca" id="abaBiblioteca" hidden>
+      <p>Arquivos que ficam no seu PC para todas as IAs e todos os chats: repositórios clonados, anexos e o que cada IA entregou.</p>
+      <div class="filtroBib">
+        <input id="buscaBib" type="search" placeholder="Procurar (nome ou texto das entregas)">
+        <select id="tipoBib"><option value="">Tudo</option><option value="entrega">Entregas</option><option value="anexo">Anexos</option><option value="repo">Repositórios</option></select>
+      </div>
+      <div id="listaBib"></div>
+      <div class="caminho" id="pastaBib"></div>
     </div>
   </aside>
 </div>
@@ -636,6 +656,28 @@ function abrirChat(id) {
   render(); carregarMemoria();
   $("#texto").focus();
 }
+// ---------- Biblioteca ----------
+const ICONE_BIB = { repo: "📦", anexo: "📎", entrega: "📄" };
+let buscaBibTimer;
+async function carregarBiblioteca() {
+  const q = new URLSearchParams({ busca: $("#buscaBib").value, tipo: $("#tipoBib").value });
+  try {
+    const b = await api("biblioteca?" + q);
+    $("#pastaBib").textContent = b.pasta;
+    const quando = (ms) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+    $("#listaBib").innerHTML = b.itens.length
+      ? b.itens.map((i) => `<button class="itemBib" data-caminho="${esc(i.caminho)}" title="Abrir ${esc(i.caminho)}"><span class="ico">${ICONE_BIB[i.tipo]}</span>
+          <span class="txt"><span class="nome">${esc(i.nome)}</span><span class="sub">${i.tipo === "repo" ? "repositório" : esc(i.chat.replace(/^\d+-/, "").replace(/-/g, " "))} · ${quando(i.modificado)}</span></span></button>`).join("")
+      : `<p>${$("#buscaBib").value || $("#tipoBib").value ? "Nada encontrado." : "Ainda vazia. Anexe um arquivo, peça para clonar um repositório ou divida um pedido com a equipe."}</p>`;
+  } catch (e) { $("#listaBib").innerHTML = `<p>${esc(e.message)}</p>`; }
+}
+$("#buscaBib").addEventListener("input", () => { clearTimeout(buscaBibTimer); buscaBibTimer = setTimeout(carregarBiblioteca, 250); });
+$("#tipoBib").addEventListener("change", carregarBiblioteca);
+$("#listaBib").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-caminho]"); if (!b) return;
+  try { await api("biblioteca/abrir", { caminho: b.dataset.caminho }); } catch (e) { avisar(e.message); }
+});
+
 async function carregarMemoria() {
   if (!conversaAtual) { $("#textoMemoria").value = ""; $("#arquivoMemoria").textContent = ""; return; }
   if (memoriaCarregada === conversaAtual) return;
@@ -1312,6 +1354,7 @@ $("#listaAgenda").addEventListener("click", async (ev) => {
 // ---------- Painel de atividade ----------
 function mostrarAba(nomeAba) {
   for (const b of document.querySelectorAll(".aba")) b.setAttribute("aria-selected", String(b.dataset.aba === nomeAba));
+  $("#abaBiblioteca").hidden = nomeAba !== "biblioteca"; if (nomeAba === "biblioteca") carregarBiblioteca();
   $("#abaAgora").hidden = nomeAba !== "agora"; $("#abaProjetos").hidden = nomeAba !== "projetos"; $("#abaMemoria").hidden = nomeAba !== "memoria"; $("#abaAgenda").hidden = nomeAba !== "agenda";
   if (nomeAba === "memoria") { memoriaCarregada = null; carregarMemoria(); }
 }

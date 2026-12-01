@@ -7,6 +7,7 @@ import { dispararVencidos } from "./agenda.js";
 import { PASTA_PADRAO, pastaDaTarefa, pastaDoChat, processarIntegracoes } from "./integracao.js";
 import { CliAgent, type Funcionario, type ResultadoTrabalho } from "./equipe/funcionario.js";
 import { carregarRegistro, modeloDisponivel, modelosDisponiveis, resolverModelo, salvarDeteccaoModelo, type ConfigCli } from "./equipe/registro.js";
+import { salvarEntregaNaBiblioteca } from "./biblioteca.js";
 
 /** Erros que querem dizer "esse modelo não está no seu plano" (não é falha da IA). */
 export const ERRO_MODELO = /model.{0,80}(not supported|not available|does not exist|not found|unavailable|no access)|unknown model|invalid model|modelo .{0,40}(indispon|não (está )?dispon)/i;
@@ -173,6 +174,7 @@ export class Runner {
           `Você é "${id}" no KTN Office. Use as ferramentas do servidor MCP "office".`,
           `1. pegar_tarefa com id ${tarefa.id}.`,
           `2. Faça o trabalho: "${tarefa.titulo}".`,
+          `   Antes de pesquisar na internet ou clonar, veja a ferramenta biblioteca (pode já ter isso de outro chat).`,
           `3. entregar_tarefa com um resultado completo (o que fez, arquivos, pendências).`,
           `4. registrar_uso com uma estimativa dos tokens gastos.`,
           `Se precisar de ajuda de outra IA, crie uma tarefa para ela e entregue a sua dizendo o que ficou pendente.`,
@@ -218,6 +220,8 @@ export class Runner {
           `- Se o humano pedir algo recorrente ("todo dia", "toda segunda", "daqui a 2h"), use agendar.`,
           `- Cada mensagem do humano tem conversa_id (o chat). Antes de agir, leia ler_memoria (e historico_conversa se precisar)`,
           `  desse chat. Responda com mandar_mensagem para "humano" passando o mesmo conversa_id, e use esse conversa_id em criar_projeto.`,
+          `- Antes de pesquisar na internet ou clonar um repositório, procure na biblioteca (ferramenta biblioteca):`,
+          `  anexos, repositórios e entregas de outros chats ficam lá e podem já ter a resposta.`,
           `- Anote com escrever_memoria o que vale lembrar nas próximas vezes (decisões, preferências, caminhos de arquivos).`,
           `Não fique esperando: o escritório te acorda de novo quando chegar algo.`,
         ].join("\n"),
@@ -340,6 +344,11 @@ export class Runner {
     const usado = apelidoDoModelo(cli, estado.modelo) ?? "padrão do CLI";
     if (trabalho.tarefa) this.escritorio.registrarModeloUsado(trabalho.tarefa.id, usado);
     this.escritorio.marcarModeloMensagens(id, msgAntes, usado);
+    // Parte entregue: vira um .md na biblioteca, para qualquer IA (de qualquer chat) reaproveitar.
+    const entregue = trabalho.tarefa ? this.escritorio.tarefa(trabalho.tarefa.id) : undefined;
+    if (entregue?.status === "entregue" && entregue.resultado) {
+      try { salvarEntregaNaBiblioteca(this.escritorio, entregue, usado); } catch { /* biblioteca é ajuda, não trava a equipe */ }
+    }
     if (r.tokens) this.escritorio.registrarUso(id, r.tokens.entrada + r.tokens.saida);
     else this.escritorio.registrarUso(id, 0); // conta a execução mesmo sem tokens informados
     if (r.cota) this.escritorio.atualizarCota(id, r.cota.percentual, r.cota.renovaEm);

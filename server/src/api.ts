@@ -14,6 +14,7 @@ import { lerConfigGithub, localizarGh, reposDaConta, statusGithub } from "./gith
 import { aplicarNoProjeto, ehRepositorio, limparWorktrees } from "./git.js";
 import { pastaDoChat } from "./integracao.js";
 import { salvarAnexos, textoAnexos } from "./anexos.js";
+import { abrirNoSistema, lerDaBiblioteca, listarBiblioteca, pastaAnexos, pastaBiblioteca, type TipoItem } from "./biblioteca.js";
 import { descrever, dispararUm } from "./agenda.js";
 import { apagarReceita, listarReceitas, salvarReceita } from "./receitas.js";
 import { salvarCustom } from "./equipe/registro.js";
@@ -329,7 +330,8 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
       if (!conversa || !escritorio.conversa(conversa)) {
         conversa = escritorio.criarConversa(texto.split("\n")[0].slice(0, 50)).id;
       }
-      const salvos = await salvarAnexos(pastaDoChat(escritorio, conversa), anexos);
+      // Anexos vão para a biblioteca: ficam disponíveis para todas as IAs e todos os chats.
+      const salvos = await salvarAnexos(pastaDoChat(escritorio, conversa), anexos, pastaAnexos(escritorio, conversa));
       return escritorio.enviarMensagem("humano", para, texto + textoAnexos(salvos), null, conversa);
     }),
   );
@@ -449,6 +451,21 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
       if (!c) throw new Error(`Chat #${id} não existe.`);
       escreverMemoria(id, c.titulo, String(req.body?.texto ?? ""), true);
     }),
+  );
+
+  // ---------- Biblioteca (compartilhada entre chats e IAs) ----------
+  api.get(
+    "/biblioteca",
+    tentar((req) => {
+      const tipo = ["repo", "anexo", "entrega"].includes(String(req.query.tipo)) ? (String(req.query.tipo) as TipoItem) : undefined;
+      return { pasta: pastaBiblioteca(escritorio), itens: listarBiblioteca(escritorio, String(req.query.busca ?? ""), tipo) };
+    }),
+  );
+  api.get("/biblioteca/ler", tentar((req) => ({ texto: lerDaBiblioteca(escritorio, String(req.query.caminho ?? "")) })));
+  api.post(
+    "/biblioteca/abrir",
+    protegido,
+    tentar((req) => { abrirNoSistema(escritorio, String(req.body?.caminho ?? "")); }),
   );
 
   api.post(

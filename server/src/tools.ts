@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { descrever, type NovoAgendamento } from "./agenda.js";
 import { clonarGithub, conferirRepo, descreverAcao, executarAcao, lerConfigGithub, lerGithub, reposDaConta, type AcaoGithub } from "./github.js";
-import { pastaDoChat } from "./integracao.js";
+import { lerDaBiblioteca, listarBiblioteca, pastaBiblioteca, type TipoItem } from "./biblioteca.js";
 import type { Escritorio } from "./db.js";
 import { carregarRegistro, modeloDisponivel, modelosDisponiveis } from "./equipe/registro.js";
 import { equipeAtiva } from "./equipe/detectar.js";
@@ -490,9 +490,39 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
       inputSchema: { repo: z.string(), conversa_id: z.number().int().optional() },
     },
     seguro(async ({ repo, conversa_id }: { repo: string; conversa_id?: number }) => {
-      const pasta = await clonarGithub(escritorio, repo, pastaDoChat(escritorio, conversa_id ?? escritorio.conversaAtualCom(agente)));
-      escritorio.registrarEvento(agente, "github", `${agente} clonou ${repo} em ${pasta}.`);
-      return { pasta, dica: "Para as IAs trabalharem nele com cópias próprias, o humano pode definir essa pasta como pasta do chat (botão 📁)." };
+      const { pasta, jaTinha } = await clonarGithub(escritorio, repo);
+      escritorio.registrarEvento(agente, "github", `${agente} ${jaTinha ? "atualizou" : "clonou"} ${repo} na biblioteca (${pasta}).`);
+      // Chat sem pasta própria: passa a trabalhar no clone, e cada IA ganha uma cópia (worktree) dele.
+      const conv = conversa_id ?? escritorio.conversaAtualCom(agente);
+      const c = conv ? escritorio.conversa(conv) : undefined;
+      const virouPasta = !!c && !c.pasta;
+      if (virouPasta) escritorio.definirPastaConversa(c!.id, pasta);
+      return {
+        pasta,
+        ja_tinha: jaTinha,
+        pasta_do_chat: virouPasta ? "Este chat agora trabalha nesse repositório: cada IA ganha uma cópia própria ao dividir." : c?.pasta ?? null,
+      };
+    }),
+  );
+
+  server.registerTool(
+    "biblioteca",
+    {
+      description:
+        "Biblioteca do escritório: pasta no PC compartilhada por todos os chats e todas as IAs, com os repositórios já clonados " +
+        "(repos), os arquivos que o humano anexou (anexos) e o resultado de cada parte já entregue (entregas, com IA e modelo). " +
+        "PROCURE AQUI ANTES de pesquisar na internet ou clonar de novo: pode já ter a resposta. " +
+        "busca: palavras (olha nome, chat e o texto das entregas); tipo opcional; ler: caminho de um item para ver o conteúdo.",
+      inputSchema: {
+        busca: z.string().optional(),
+        tipo: z.enum(["repo", "anexo", "entrega"]).optional(),
+        ler: z.string().optional(),
+      },
+    },
+    seguro(async ({ busca, tipo, ler }: { busca?: string; tipo?: TipoItem; ler?: string }) => {
+      if (ler) return { caminho: ler, conteudo: lerDaBiblioteca(escritorio, ler) };
+      const itens = listarBiblioteca(escritorio, busca ?? "", tipo, 50);
+      return { pasta: pastaBiblioteca(escritorio), itens: itens.map((i) => ({ tipo: i.tipo, nome: i.nome, chat: i.chat || undefined, caminho: i.caminho })) };
     }),
   );
 

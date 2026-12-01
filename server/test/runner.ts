@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "ktn-runner-"));
+process.env.KTN_BIBLIOTECA = path.join(tmp, "bib");
 const clis = path.join(tmp, "clis.json");
 const exe = process.execPath; // qualquer executável que exista, só pra "estar instalado"
 writeFileSync(

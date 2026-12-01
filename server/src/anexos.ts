@@ -15,8 +15,11 @@ export function nomeSeguro(nome: string): string {
   return limpo || "arquivo";
 }
 
-/** Salva os anexos em <pasta do chat>/.ktn-anexos/, que fica fora do git (.git/info/exclude). */
-export async function salvarAnexos(pastaChat: string, anexos: AnexoRecebido[]): Promise<AnexoSalvo[]> {
+/**
+ * Salva os anexos em `destino` (a biblioteca) ou, sem destino, em <pasta do chat>/.ktn-anexos/,
+ * que fica fora do git (.git/info/exclude).
+ */
+export async function salvarAnexos(pastaChat: string, anexos: AnexoRecebido[], destino?: string): Promise<AnexoSalvo[]> {
   if (!Array.isArray(anexos) || !anexos.length) return [];
   if (anexos.length > MAX_ANEXOS) throw new Error(`No máximo ${MAX_ANEXOS} anexos por mensagem.`);
   const buffers = anexos.map((a) => {
@@ -25,9 +28,9 @@ export async function salvarAnexos(pastaChat: string, anexos: AnexoRecebido[]): 
     if (b.length > MAX_ANEXO) throw new Error(`"${a?.nome}" passa de ${MAX_ANEXO / 1024 / 1024} MB.`);
     return b;
   });
-  const pasta = path.join(pastaChat, ".ktn-anexos");
+  const pasta = destino ?? path.join(pastaChat, ".ktn-anexos");
   mkdirSync(pasta, { recursive: true });
-  if (await ehRepositorio(pastaChat)) ignorarNoGit(await raizRepositorio(pastaChat), ".ktn-anexos/");
+  if (!destino && (await ehRepositorio(pastaChat))) ignorarNoGit(await raizRepositorio(pastaChat), ".ktn-anexos/");
   const carimbo = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   return anexos.map((a, i) => {
     const caminho = path.join(pasta, `${carimbo}-${i + 1}-${nomeSeguro(a.nome)}`);

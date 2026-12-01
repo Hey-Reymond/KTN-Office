@@ -196,6 +196,7 @@ e "Iniciar com o Windows" no menu da bandeja. A interface segue o tema do Window
 Em Configurações → Ferramentas → **GitHub**: ligue, clique em **Escolher repositórios** e marque os que a equipe pode usar
 (ou "liberar todos da minha conta"). Precisa do [GitHub CLI](https://cli.github.com) logado (`gh auth login`).
 - Todas as IAs (CLIs e APIs) ganham: `github_repos`, `github_ler` (issues, PRs, commits, arquivos, Actions), `github_clonar`.
+- `github_clonar` clona na **biblioteca** uma vez só; nos outros chats só atualiza (`git pull`). Se o chat não tem pasta, passa a trabalhar no clone.
 - `github_acao` (criar issue, comentar, enviar branch e abrir PR) **sempre pede sua permissão** no popup.
 - O token fica no `gh`; as IAs nunca o veem. Repositório não liberado é recusado.
 
@@ -236,8 +237,18 @@ e a coordenadora trata como se fosse você pedindo. Só roda com o Office aberto
 - No `status_equipe`, a coordenadora vê `cota.situacao` (ok / baixa / sem_cota). Quem está baixa recebe partes menores; quem está sem cota fica fora da divisão.
 
 ### Anexos
-Arraste, cole (Ctrl+V) ou use o 📎 no chat: até 10 arquivos de 20 MB. Eles são salvos em
-`<pasta do chat>/.ktn-anexos/` (fora do git) e o caminho vai na mensagem, para as IAs abrirem.
+Arraste, cole (Ctrl+V) ou use o 📎 no chat: até 10 arquivos de 20 MB. Eles são salvos na **biblioteca**
+(`anexos/<chat>/`) e o caminho vai na mensagem, para as IAs abrirem.
+
+### Biblioteca
+Uma pasta no seu PC (`~/KTN-Office-biblioteca`) que vale para **todos os chats e todas as IAs**:
+- `repos/<dono>/<repo>`: repositórios clonados do GitHub.
+- `anexos/<chat>/`: o que você anexou.
+- `entregas/<chat>/`: o resultado de cada parte, em `.md`, com a IA e o modelo que fez.
+
+As IAs procuram ali (ferramenta `biblioteca`) antes de pesquisar na internet ou clonar de novo, o que economiza cota.
+Na aba **Biblioteca** do painel da direita você busca (inclusive no texto das entregas) e abre os arquivos.
+Só entra o que você anexa e o que as IAs entregam: senhas e logins dos CLIs nunca vão para lá.
 
 ### Revisão cruzada
 Cada parte de projeto que muda arquivos é revisada por **outra IA** (de preferência uma boa em revisão)
@@ -339,6 +350,7 @@ O runner (próxima etapa) roda a tarefa com esse modelo. Confira os ids exatos c
 | `status_equipe` | Quem está livre/ocupado e uso estimado de tokens |
 | `registrar_uso` | Informa tokens gastos e limite do plano |
 | `escrever_nota` / `ler_notas` | Memória compartilhada da equipe |
+| `biblioteca` | Procura repositórios, anexos e entregas de qualquer chat (e lê o conteúdo) |
 | `quem_sou_eu` | Confere o nome registrado |
 
 ## Como rodar

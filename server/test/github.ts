@@ -27,6 +27,7 @@ chmodSync(path.join(bin, "gh"), 0o755);
 writeFileSync(path.join(bin, "gh.cmd"), `@node "%~dp0gh.mjs" %*\r\n`);
 process.env.PATH = bin + path.delimiter + process.env.PATH;
 process.env.KTN_DADOS = path.join(tmp, "dados");
+process.env.KTN_BIBLIOTECA = path.join(tmp, "bib");
 
 const { abrirBanco, Escritorio } = await import("../src/db.js");
 const gh = await import("../src/github.js");
@@ -40,8 +41,8 @@ try {
   await assert.rejects(gh.lerGithub(esc, "reireymond/KTN-Office", "../../user"), /Caminho inválido/);
   assert.match(await gh.lerGithub(esc, "https://github.com/reireymond/KTN-Office.git", "issues?state=open"), /repos\/reireymond\/KTN-Office\/issues\?state=open/);
   assert.equal(await gh.lerGithub(esc, "reireymond/KTN-Office", "contents/README.md"), "README.md (5 bytes):\n\nOlá!", "arquivo vem como texto");
-  const pasta = await gh.clonarGithub(esc, "reireymond/KTN-Office", path.join(tmp, "trabalho"));
-  assert.equal(pasta, path.join(tmp, "trabalho", "KTN-Office"));
+  const clone = await gh.clonarGithub(esc, "reireymond/KTN-Office");
+  assert.deepEqual(clone, { pasta: path.join(tmp, "bib", "repos", "reireymond", "KTN-Office"), jaTinha: false }, "clona na biblioteca, uma vez para todos");
   assert.equal(await gh.executarAcao("reireymond/KTN-Office", { tipo: "criar_issue", titulo: "Bug", corpo: "texto com `crase` e $(nada)" }), "https://github.com/reireymond/KTN-Office/issues/9");
   const ultima = readFileSync(registro, "utf8").trim().split("\n").map((l) => JSON.parse(l)).at(-1);
   assert.equal(ultima.entrada, "texto com `crase` e $(nada)", "corpo vai pela entrada padrão, sem shell");
