@@ -359,6 +359,23 @@ try {
     rs.atualizarConfig({ ligado: false });
   }
 
+  // ---------- Coordenadora e o modelo dela, escolhidos no rodapé do chat ----------
+  {
+    const usados: (string | undefined)[] = [];
+    const rcoord = new Runner(esc, (id) => ({ id, tipo: "cli", especialidades: [], async trabalhar(_p, o = {}) { if (id === "antigravity") usados.push(o.modelo); esc.lerCaixa(id); return { ok: true, texto: "" }; } }));
+    rcoord.atualizarConfig({ ligado: true, maxPorHora: 99, coordenadora: "antigravity", modeloCoordenadora: "neon" });
+    esc.gravarConfig("foraDaEquipe", ["claude"]);
+    esc.enviarMensagem("humano", "antigravity", "oi");
+    await rcoord.ciclo(); await rcoord.aguardarOcioso();
+    assert.deepEqual(usados, ["neon"], "a coordenadora lê a caixa com o modelo escolhido");
+    rcoord.atualizarConfig({ modeloCoordenadora: "inexistente" });
+    esc.enviarMensagem("humano", "antigravity", "oi de novo");
+    await rcoord.ciclo(); await rcoord.aguardarOcioso();
+    assert.equal(usados[1], undefined, "modelo que a IA não tem: usa o padrão");
+    rcoord.atualizarConfig({ ligado: false, coordenadora: "claude", modeloCoordenadora: "" });
+    esc.gravarConfig("foraDaEquipe", []);
+  }
+
   // ---------- Permissões no runner: nível por IA e "uma vez" ----------
   {
     const niveis: (string | undefined)[] = [];

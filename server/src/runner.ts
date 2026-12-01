@@ -25,6 +25,8 @@ export interface ConfigRunner {
   timeoutMin: number;
   /** Minutos sem nenhum sinal da IA para considerar que ela travou (provável limite de tokens). */
   inatividadeMin: number;
+  /** Modelo da coordenadora quando ela lê a caixa e decide (vazio = padrão do CLI/API). */
+  modeloCoordenadora: string;
   /** Repassar sozinho as tarefas de uma IA que ficou sem cota ou travou para outra IA livre. */
   repassarAutomatico: boolean;
   /** Minutos de pausa depois de 3 falhas seguidas da mesma IA. */
@@ -41,6 +43,7 @@ export const CONFIG_PADRAO: ConfigRunner = {
   timeoutMin: 20,
   inatividadeMin: 8,
   repassarAutomatico: true,
+  modeloCoordenadora: "",
   pausaAposFalhasMin: 10,
 };
 
@@ -180,6 +183,7 @@ export class Runner {
       return {
         oque: "caixa de entrada",
         pasta: this.pastaDaCaixa(id),
+        modelo: id === this.config.coordenadora && this.config.modeloCoordenadora && modeloDisponivel(cli, this.config.modeloCoordenadora) ? this.config.modeloCoordenadora : undefined,
         prompt: [
           `Você é "${id}" no KTN Office. Use as ferramentas do servidor MCP "office".`,
           `Leia sua caixa (ler_caixa) e dê continuidade:`,

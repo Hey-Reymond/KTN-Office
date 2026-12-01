@@ -179,7 +179,7 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
     "/runner",
     protegido,
     tentar((req) => {
-      const { ligado, coordenadora, pastaTrabalho, maxPorHora, revisaoCruzada, inatividadeMin, repassarAutomatico } = req.body ?? {};
+      const { ligado, coordenadora, pastaTrabalho, maxPorHora, revisaoCruzada, inatividadeMin, repassarAutomatico, modeloCoordenadora } = req.body ?? {};
       if (typeof revisaoCruzada === "boolean") escritorio.gravarConfig("revisaoCruzada", revisaoCruzada);
       return runner.atualizarConfig({
         ...(typeof ligado === "boolean" ? { ligado } : {}),
@@ -188,6 +188,7 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
         ...(Number(maxPorHora) > 0 ? { maxPorHora: Number(maxPorHora) } : {}),
         ...(Number(inatividadeMin) >= 2 ? { inatividadeMin: Math.min(60, Number(inatividadeMin)) } : {}),
         ...(typeof repassarAutomatico === "boolean" ? { repassarAutomatico } : {}),
+        ...(typeof modeloCoordenadora === "string" ? { modeloCoordenadora: modeloCoordenadora.trim().slice(0, 80) } : {}),
       });
     }),
   );

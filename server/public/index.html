@@ -297,6 +297,11 @@
     .modelo { grid-template-columns: 22px 1fr; } .modelo .desc, .modelo .selo { grid-column: 2; }
   }
 [hidden] { display: none !important; }
+.seletorCoord { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 6px; border-radius: 9px; color: var(--suave); font-size: 12.5px; cursor: pointer; }
+.seletorCoord:hover { background: var(--hover, rgba(127,127,127,.12)); }
+.seletorCoord select { border: 0; background: transparent; color: inherit; font: inherit; max-width: 230px; cursor: pointer; padding: 4px 2px; }
+.seletorCoord select:focus-visible { outline: 2px solid var(--acento); border-radius: 6px; }
+.seletorCoord select option, .seletorCoord select optgroup { color: var(--texto); background: var(--superficie); }
 .grupoEquipe { margin: 22px 0 2px; font-size: 14px; }
 .grupoEquipe:first-child { margin-top: 4px; }
 .subGrupo { margin: 0 0 10px; color: var(--fraco); font-size: 12.5px; }
@@ -379,8 +384,11 @@
           <button class="botaoIcone" type="button" id="btnReceitas" title="Receitas: pedidos prontos com a divisão de papéis" aria-label="Receitas" aria-haspopup="menu"><svg><use href="#i-receita"/></svg></button>
           <button class="botaoIcone" type="button" id="btnAnexar" title="Anexar arquivos (ou arraste / cole aqui)" aria-label="Anexar arquivos"><svg><use href="#i-clipe"/></svg></button>
           <input type="file" id="arquivo" multiple hidden>
-          <span id="paraQuem"></span>
           <span class="espaco"></span>
+          <label class="seletorCoord" title="Quem coordena a equipe neste momento, e com qual modelo">
+            <span id="avCoord"></span>
+            <select id="selCoord" aria-label="Coordenadora e modelo"></select>
+          </label>
           <button class="enviar" type="submit" id="btnEnviar" disabled aria-label="Enviar"><svg><use href="#i-enviar"/></svg></button>
         </div>
       </div>
@@ -716,7 +724,7 @@ function render() {
   // Topo e compositor
   $("#expediente").checked = e.runner.ligado;
   $("#expedienteTxt").textContent = e.runner.ligado ? "Expediente ligado" : "Expediente desligado";
-  $("#paraQuem").innerHTML = `${avatar(e.runner.coordenadora, "mini")} <span style="vertical-align:middle">Para ${esc(nome(e.runner.coordenadora))}, a coordenadora</span>`;
+  desenharSeletorCoord(e, naEquipe);
   $("#dicaExpediente").textContent = e.runner.ligado ? "" : "O expediente está desligado. Ligue no topo para a equipe responder.";
 
   // Conversa (só redesenha quando muda, pra não pular a rolagem)
@@ -1166,6 +1174,34 @@ $("#cardGithub").addEventListener("click", async (ev) => {
     try { await api("github", { repos }); avisar(`${repos.length} repositório(s) liberado(s).`); } catch (e) { avisar(e.message); }
     reposDaConta = null; editandoCfg = false; atualizar();
   }
+});
+
+// ---------- Coordenadora (escolhida no rodapé do chat, como o seletor de modelo do Claude) ----------
+function desenharSeletorCoord(e, naEquipe) {
+  const sel = $("#selCoord");
+  if (document.activeElement === sel) return; // não troca a lista enquanto a pessoa escolhe
+  const grupos = naEquipe.map((d) => {
+    const cat = e.modelos.find((c) => c.cli === d.id);
+    const usaveis = (cat?.modelos || []).filter((m) => m.estado === "ligado" || (m.estado === "nao_testado" && !m.opcional));
+    const padrao = cat?.padrao ? ` (${cat.padrao})` : "";
+    const opcoes = [`<option value="${esc(d.id)}|">${esc(nome(d.id))} · modelo padrão${esc(padrao)}</option>`]
+      .concat(usaveis.map((m) => `<option value="${esc(d.id)}|${esc(m.apelido)}">${esc(nome(d.id))} · ${esc(m.apelido)}</option>`));
+    return `<optgroup label="${esc(d.nome)}${d.api ? " (API)" : ""}">${opcoes.join("")}</optgroup>`;
+  });
+  sel.innerHTML = grupos.join("") || `<option value="">Nenhuma IA na equipe</option>`;
+  sel.value = `${e.runner.coordenadora}|${e.runner.modeloCoordenadora || ""}`;
+  if (!sel.value && sel.options.length) sel.value = `${e.runner.coordenadora}|`;
+  $("#avCoord").innerHTML = avatar(e.runner.coordenadora, "mini");
+}
+$("#selCoord").addEventListener("change", async (ev) => {
+  const [coordenadora, modeloCoordenadora] = ev.target.value.split("|");
+  if (!coordenadora) return;
+  try {
+    await api("runner", { coordenadora, modeloCoordenadora: modeloCoordenadora || "" });
+    avisar(`${nome(coordenadora)} agora é a coordenadora${modeloCoordenadora ? ` (${modeloCoordenadora})` : ""}.`);
+  } catch (e) { avisar(e.message); }
+  ev.target.blur();
+  atualizar();
 });
 
 // ---------- Tema ----------
