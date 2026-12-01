@@ -7,7 +7,7 @@ import { dispararVencidos } from "./agenda.js";
 import { PASTA_PADRAO, pastaDaTarefa, pastaDoChat, processarIntegracoes } from "./integracao.js";
 import { CliAgent, type Funcionario, type ResultadoTrabalho } from "./equipe/funcionario.js";
 import { carregarRegistro, modeloDisponivel, modelosDisponiveis, resolverModelo, salvarDeteccaoModelo, type ConfigCli } from "./equipe/registro.js";
-import { salvarEntregaNaBiblioteca } from "./biblioteca.js";
+import { limparBiblioteca, salvarEntregaNaBiblioteca } from "./biblioteca.js";
 
 /** Erros que querem dizer "esse modelo não está no seu plano" (não é falha da IA). */
 export const ERRO_MODELO = /model.{0,80}(not supported|not available|does not exist|not found|unavailable|no access)|unknown model|invalid model|modelo .{0,40}(indispon|não (está )?dispon)/i;
@@ -87,6 +87,33 @@ export class Runner {
     this.escritorio.registrarEvento(null, "config", `Configuração do expediente atualizada.`);
     this.agendar();
     return nova;
+  }
+
+  /** Controle para interromper quem está trabalhando (botão Parar). */
+  private paradas = new Map<string, { ctrl: AbortController; tarefa?: number; conversa?: number | null }>();
+
+  /**
+   * Botão Parar de um pedido: cancela as partes pendentes e interrompe na hora as IAs que estão nelas
+   * (e a coordenadora, se ela estiver respondendo esse chat).
+   */
+  pararPedido(pedidoId: number): { canceladas: number; interrompidas: string[] } {
+    const pedido = this.escritorio.mensagem(pedidoId);
+    if (!pedido) throw new Error(`Pedido #${pedidoId} não existe.`);
+    const canceladas = this.escritorio.pararPedido(pedidoId);
+    const ids = new Set(canceladas.map((t) => t.id));
+    const interrompidas: string[] = [];
+    for (const [ia, p] of this.paradas) {
+      const caixaDoChat = !p.tarefa && p.conversa != null && p.conversa === pedido.conversa_id;
+      if ((p.tarefa && ids.has(p.tarefa)) || caixaDoChat) { p.ctrl.abort(); interrompidas.push(ia); }
+    }
+    // A caixa da coordenadora também não precisa mais tratar esse pedido.
+    if (pedido.lida === 0) this.escritorio.marcarLida(pedido.id);
+    this.escritorio.enviarMensagem(
+      "escritorio", "humano",
+      `⏹ Pedido parado${canceladas.length ? `: ${canceladas.length} parte(s) cancelada(s)` : ""}${interrompidas.length ? `; interrompi ${interrompidas.join(", ")}` : ""}.`,
+      null, pedido.conversa_id,
+    );
+    return { canceladas: canceladas.length, interrompidas };
   }
 
   estado() {
@@ -286,6 +313,8 @@ export class Runner {
     const msgAntes = this.escritorio.ultimaMensagemId();
     const estado = { desde: Date.now(), oque: trabalho.oque, modelo: modeloReal, ultimoSinal: Date.now(), progresso: [] as { quando: number; frase: string }[] };
     this.trabalhando.set(id, estado);
+    const ctrl = new AbortController();
+    this.paradas.set(id, { ctrl, tarefa: trabalho.tarefa?.id, conversa: trabalho.tarefa ? trabalho.tarefa.conversa_id : this.escritorio.conversaAtualCom(id) });
     this.execucoes.get(id)?.push(Date.now()) ?? this.execucoes.set(id, [Date.now()]);
     this.escritorio.registrarEvento(id, "inicio", `Começou ${trabalho.oque}${modeloReal ? ` (modelo ${modeloReal})` : ""}.`);
     let r: ResultadoTrabalho;
@@ -306,12 +335,13 @@ export class Runner {
         timeoutMs: cfg.timeoutMin * 60_000,
         inatividadeMs: cfg.inatividadeMin * 60_000,
         aoProgredir: progredir,
+        signal: ctrl.signal,
       });
       // Modelo recusado pelo plano: aprende (marca indisponível) e tenta o próximo modelo liberado.
       // Também cobre o caso em que o PRÓPRIO padrão do CLI não está no plano (o erro cita o id do modelo).
       const tentados = new Set<string>();
       let atual = trabalho.modelo;
-      for (let i = 0; i < 5 && !r.ok && ERRO_MODELO.test(r.erro ?? ""); i++) {
+      for (let i = 0; i < 5 && !r.ok && !ctrl.signal.aborted && ERRO_MODELO.test(r.erro ?? ""); i++) {
         const motivo = (r.erro ?? "").slice(0, 200);
         const cfgAtual = carregarRegistro()[id] ?? cli;
         const recusado =
@@ -334,12 +364,19 @@ export class Runner {
           timeoutMs: cfg.timeoutMin * 60_000,
           inatividadeMs: cfg.inatividadeMin * 60_000,
           aoProgredir: progredir,
+          signal: ctrl.signal,
         });
       }
     } catch (e) {
       r = { ok: false, texto: "", erro: String(e) };
     } finally {
       this.trabalhando.delete(id);
+      this.paradas.delete(id);
+    }
+    if (ctrl.signal.aborted) {
+      // Parado pelo humano: não é falha nem falta de cota; nada de repassar.
+      this.escritorio.registrarEvento(id, "parado", `Interrompida pelo humano (${trabalho.oque}).`);
+      return;
     }
 
     // Registra o modelo que de fato rodou (nome curto, ex.: "opus"), para o chat mostrar quem usou o quê.
@@ -349,7 +386,7 @@ export class Runner {
     // Parte entregue: vira um .md na biblioteca, para qualquer IA (de qualquer chat) reaproveitar.
     const entregue = trabalho.tarefa ? this.escritorio.tarefa(trabalho.tarefa.id) : undefined;
     if (entregue?.status === "entregue" && entregue.resultado) {
-      try { salvarEntregaNaBiblioteca(this.escritorio, entregue, usado); } catch { /* biblioteca é ajuda, não trava a equipe */ }
+      try { salvarEntregaNaBiblioteca(this.escritorio, entregue, usado); limparBiblioteca(this.escritorio); } catch { /* biblioteca é ajuda, não trava a equipe */ }
     }
     if (r.tokens) this.escritorio.registrarUso(id, r.tokens.entrada + r.tokens.saida);
     else this.escritorio.registrarUso(id, 0); // conta a execução mesmo sem tokens informados

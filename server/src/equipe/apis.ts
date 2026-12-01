@@ -188,6 +188,7 @@ export class ApiAgent implements Funcionario {
 
     const controle = new AbortController();
     const timer = setTimeout(() => controle.abort(), opcoes.timeoutMs ?? 20 * 60_000);
+    opcoes.signal?.addEventListener("abort", () => controle.abort(), { once: true });
     const cliente = new Client({ name: `ktn-${this.id}`, version: "1.0.0" });
     const tokens = { entrada: 0, saida: 0 };
     try {

@@ -16,6 +16,8 @@ export interface OpcoesTrabalho {
   timeoutMs?: number;
   /** Encerra se a IA ficar este tempo sem dar sinal nenhum. */
   inatividadeMs?: number;
+  /** O humano apertou "Parar": encerra o processo/pedido na hora. */
+  signal?: AbortSignal;
 }
 
 export interface ResultadoTrabalho {
@@ -195,6 +197,7 @@ export class CliAgent implements Funcionario {
       cwd: opcoes.cwd,
       timeoutMs: opcoes.timeoutMs ?? 30 * 60_000,
       inatividadeMs: opcoes.inatividadeMs,
+      signal: opcoes.signal,
       aoReceber: opcoes.aoProgredir
         ? (trecho) => {
             const linhas = (resto + trecho).split("\n");

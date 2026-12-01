@@ -128,11 +128,16 @@ Detalhes:
   *Testar modelos* descobre o que o seu plano libera; o que responder fica marcado, e você desmarca o que não quiser.
 - **Quadro de tarefas**, **conversa da equipe** e **linha do tempo** do que cada IA fez.
 
-### Automático ou manual: quem trabalha em cada pedido
+### Automático, manual ou comparar: quem trabalha em cada pedido
 No rodapé do chat, ao lado da coordenadora:
 - **Automático** (padrão): a coordenadora decide. Pergunta simples, responde sozinha; assunto específico, chama a IA mais forte nele; trabalho pesado, divide com todas.
 - **Manual**: você marca as IAs (pelo menos uma, pode ser só a coordenadora). Ela é **obrigada** a dar uma parte para cada marcada, e só para elas: o Office recusa resposta ao humano antes de dividir e recusa parte para IA não marcada.
-- O pedido mostra embaixo "Manual: Claude, Codex", para você lembrar quem foi escolhido.
+- **Comparar**: a mesma pergunta vai **inteira** para cada IA marcada. No fim a coordenadora mostra a resposta final, onde concordam, onde discordam e qual é mais confiável.
+- O painel avisa quantas IAs vão gastar cota e quem está com cota baixa ou sem cota.
+- O pedido mostra embaixo "Manual: Claude, Codex" (ou "Comparar: …"), para você lembrar quem foi escolhido.
+
+Embaixo de cada pedido aparece quem trabalhou, com o modelo de cada uma e, enquanto roda, **o que cada IA está fazendo agora**.
+O botão **⏹ Parar** cancela as partes que faltam e interrompe na hora quem está trabalhando nelas (não conta como falta de cota).
 
 ### Projetos: dividir → fazer → merge
 Quando você pede algo grande no chat, a coordenadora:
@@ -255,6 +260,9 @@ Uma pasta no seu PC (`~/KTN-Office-biblioteca`) que vale para **todos os chats e
 As IAs procuram ali (ferramenta `biblioteca`) antes de pesquisar na internet ou clonar de novo, o que economiza cota.
 Na aba **Biblioteca** do painel da direita você busca (inclusive no texto das entregas) e abre os arquivos.
 Só entra o que você anexa e o que as IAs entregam: senhas e logins dos CLIs nunca vão para lá.
+
+**Limite:** por padrão, 2 GB e 90 dias. Anexos e entregas mais velhos (ou o excesso, dos mais antigos) são apagados sozinhos.
+Use 📌 para **fixar** o que nunca pode sumir. Repositórios nunca são apagados. Ajuste em Biblioteca → Limite.
 
 ### Revisão cruzada
 Cada parte de projeto que muda arquivos é revisada por **outra IA** (de preferência uma boa em revisão)

@@ -427,7 +427,7 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
     "ler_caixa",
     { description: "Lê suas mensagens não lidas (e marca como lidas)." },
     seguro(() => {
-      const msgs = escritorio.lerCaixa(agente).map(({ equipe: eq, ...m }) => {
+      const msgs = escritorio.lerCaixa(agente).map(({ equipe: eq, modo: _modo, ...m }) => {
         if (m.de !== "humano") return m;
         const ias = eq ? (JSON.parse(eq) as string[]) : null;
         return ias

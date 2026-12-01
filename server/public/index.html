@@ -200,6 +200,15 @@
   .biblioteca .caminho { color: var(--fraco); font-size: 11.5px; word-break: break-all; margin-top: 10px; }
   .filtroBib { display: flex; gap: 6px; margin-bottom: 10px; }
   .filtroBib input { flex: 1; min-width: 0; }
+  .linhaBib { display: flex; align-items: center; border-bottom: 1px solid var(--linha); }
+  .linhaBib .itemBib { border-bottom: 0; width: auto; flex: 1; min-width: 0; }
+  .fixarBib { opacity: .35; filter: grayscale(1); flex: none; }
+  .fixarBib.ligado, .linhaBib:hover .fixarBib, .fixarBib:focus-visible { opacity: 1; filter: none; }
+  .limiteBib { margin-top: 12px; font-size: 12.5px; color: var(--suave); }
+  .limiteBib summary { cursor: pointer; }
+  .limiteBib small { display: block; color: var(--fraco); margin-top: 6px; }
+  .linhaLimite { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; }
+  .linhaLimite input { width: 80px; }
   .itemBib { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 6px; border: 0; border-bottom: 1px solid var(--linha); background: none; color: var(--texto); font: inherit; font-size: 12.5px; cursor: pointer; border-radius: 6px; }
   .itemBib:hover, .itemBib:focus-visible { background: var(--superficie); }
   .itemBib .ico { width: 18px; text-align: center; flex: none; }
@@ -316,6 +325,8 @@
 .parteTurno { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--linha); }
 .parteTurno .tit { color: var(--texto); }
 .equipeTurno .fraco { color: var(--fraco); }
+.equipeTurno .pararPedido { margin-left: auto; padding: 2px 9px; font-size: 12px; }
+.vivoParte { color: var(--fraco); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .parteTurno .md { margin-top: 8px; color: var(--texto); font-size: 13px; }
 .seletorCoord { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 6px; border-radius: 9px; color: var(--suave); font-size: 12.5px; cursor: pointer; }
 .seletorCoord:hover { background: var(--hover, rgba(127,127,127,.12)); }
@@ -345,6 +356,9 @@
 .listaModo label:hover { background: var(--hover, rgba(127,127,127,.12)); }
 .listaModo input { accent-color: var(--acento); }
 .avisoModo { color: var(--aviso, #e0a040); font-size: 12px; padding: 0 8px 6px 34px; }
+.custoModo { color: var(--fraco); font-size: 12px; padding: 4px 8px 4px 34px; line-height: 1.45; }
+.custoModo b, .cotaBaixa { color: var(--aviso, #e0a040); }
+.cotaRuim { color: var(--erro, #e5484d); }
 .escolhaPedido { font-size: 11.5px; color: var(--fraco); margin-top: 4px; text-align: right; }
 .menuReceitas button { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; font: inherit; }
 .menuReceitas button:hover, .menuReceitas button:focus-visible { background: var(--hover, rgba(127,127,127,.12)); }
@@ -418,8 +432,11 @@
           <span><b>Automático</b><small>A coordenadora decide: responde sozinha, chama a IA mais forte no assunto ou divide com todas num trabalho pesado.</small></span></label>
         <label class="opcaoModo"><input type="radio" name="modoEquipe" value="manual">
           <span><b>Manual</b><small>Você escolhe. A coordenadora é obrigada a dar uma parte para cada IA marcada, e só para elas.</small></span></label>
+        <label class="opcaoModo"><input type="radio" name="modoEquipe" value="comparar">
+          <span><b>Comparar</b><small>A mesma pergunta vai inteira para cada IA marcada. No fim a coordenadora mostra onde concordam, onde discordam e qual resposta é mais confiável.</small></span></label>
         <div class="listaModo" id="listaModo"></div>
         <div class="avisoModo" id="avisoModo" hidden>Marque pelo menos uma IA.</div>
+        <div class="custoModo" id="custoModo" hidden></div>
       </div>
       <div class="caixaTexto" id="caixaTexto">
         <div class="anexosPendentes" id="anexosPendentes"></div>
@@ -479,6 +496,12 @@
       </div>
       <div id="listaBib"></div>
       <div class="caminho" id="pastaBib"></div>
+      <details class="limiteBib"><summary id="usoBib">Limite</summary>
+        <div class="linhaLimite"><label>Máximo <input id="maxBib" type="number" min="50" step="50"> MB</label>
+          <label>Apagar com mais de <input id="diasBib" type="number" min="0" max="3650"> dias</label></div>
+        <small>Vale para anexos e entregas não fixados (📌). Repositórios nunca são apagados. 0 dias = só pelo tamanho.</small>
+        <div style="margin-top:8px;display:flex;gap:8px"><button class="btn primario pequeno" id="salvarLimiteBib">Salvar e limpar</button></div>
+      </details>
     </div>
   </aside>
 </div>
@@ -689,16 +712,28 @@ async function carregarBiblioteca() {
   try {
     const b = await api("biblioteca?" + q);
     $("#pastaBib").textContent = b.pasta;
+    const mb = (x) => (x / 1024 / 1024).toFixed(x > 100 * 1024 * 1024 ? 0 : 1);
+    $("#usoBib").textContent = `Usando ${mb(b.usoBytes)} de ${b.maxMB} MB${b.dias ? ` · apaga com mais de ${b.dias} dias` : ""}`;
+    if (document.activeElement !== $("#maxBib")) $("#maxBib").value = b.maxMB;
+    if (document.activeElement !== $("#diasBib")) $("#diasBib").value = b.dias;
     const quando = (ms) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
     $("#listaBib").innerHTML = b.itens.length
-      ? b.itens.map((i) => `<button class="itemBib" data-caminho="${esc(i.caminho)}" title="Abrir ${esc(i.caminho)}"><span class="ico">${ICONE_BIB[i.tipo]}</span>
-          <span class="txt"><span class="nome">${esc(i.nome)}</span><span class="sub">${i.tipo === "repo" ? "repositório" : esc(i.chat.replace(/^\d+-/, "").replace(/-/g, " "))} · ${quando(i.modificado)}</span></span></button>`).join("")
+      ? b.itens.map((i) => `<div class="linhaBib"><button class="itemBib" data-caminho="${esc(i.caminho)}" title="Abrir ${esc(i.caminho)}"><span class="ico">${ICONE_BIB[i.tipo]}</span>
+          <span class="txt"><span class="nome">${esc(i.nome)}</span><span class="sub">${i.tipo === "repo" ? "repositório" : esc(i.chat.replace(/^\d+-/, "").replace(/-/g, " "))} · ${quando(i.modificado)}</span></span></button>
+          ${i.tipo === "repo" ? "" : `<button class="botaoIcone fixarBib${i.fixado ? " ligado" : ""}" data-fixar="${esc(i.caminho)}" aria-pressed="${!!i.fixado}" title="${i.fixado ? "Fixado: nunca é apagado. Clique para soltar" : "Fixar: nunca apagar"}">📌</button>`}</div>`).join("")
       : `<p>${$("#buscaBib").value || $("#tipoBib").value ? "Nada encontrado." : "Ainda vazia. Anexe um arquivo, peça para clonar um repositório ou divida um pedido com a equipe."}</p>`;
   } catch (e) { $("#listaBib").innerHTML = `<p>${esc(e.message)}</p>`; }
 }
 $("#buscaBib").addEventListener("input", () => { clearTimeout(buscaBibTimer); buscaBibTimer = setTimeout(carregarBiblioteca, 250); });
 $("#tipoBib").addEventListener("change", carregarBiblioteca);
+$("#salvarLimiteBib").addEventListener("click", async () => {
+  try { const r = await api("biblioteca/config", { maxMB: Number($("#maxBib").value), dias: Number($("#diasBib").value) }); avisar(r.apagados ? `Limite salvo. Apaguei ${r.apagados} arquivo(s) antigo(s).` : "Limite salvo."); }
+  catch (e) { avisar(e.message); }
+  carregarBiblioteca();
+});
 $("#listaBib").addEventListener("click", async (ev) => {
+  const f = ev.target.closest("[data-fixar]");
+  if (f) { try { await api("biblioteca/fixar", { caminho: f.dataset.fixar, fixar: f.getAttribute("aria-pressed") !== "true" }); } catch (e) { avisar(e.message); } carregarBiblioteca(); return; }
   const b = ev.target.closest("[data-caminho]"); if (!b) return;
   try { await api("biblioteca/abrir", { caminho: b.dataset.caminho }); } catch (e) { avisar(e.message); }
 });
@@ -818,16 +853,19 @@ function render() {
     msgs.forEach((m, i) => {
       if (m.de === "humano") {
         let escolha = ""; try { escolha = m.equipe ? JSON.parse(m.equipe).map(nome).join(", ") : ""; } catch {}
-        html.push(`<div class="msg eu"><div><div class="bolha">${esc(m.texto)}</div>${escolha ? `<div class="escolhaPedido" title="Modo manual: a coordenadora foi obrigada a dividir entre estas IAs">Manual: ${esc(escolha)}</div>` : ""}</div></div>`);
+        const comparar = m.modo === "comparar";
+        html.push(`<div class="msg eu"><div><div class="bolha">${esc(m.texto)}</div>${escolha ? `<div class="escolhaPedido" title="${comparar ? "Modo comparar: a mesma pergunta foi para cada uma destas IAs" : "Modo manual: a coordenadora foi obrigada a dividir entre estas IAs"}">${comparar ? "Comparar" : "Manual"}: ${esc(escolha)}</div>` : ""}</div></div>`);
       }
       else if (m.de === "agenda") html.push(`<div class="msg eu"><div class="bolha" style="opacity:.85">${esc(m.texto)}</div></div>`);
       else if (m.de === "escritorio") html.push(`<div class="msg sistema">${esc(m.texto)}</div>`);
       else html.push(`<div class="msg">${avatar(m.de)}<div class="corpo"><div class="quem"><b>${esc(nome(m.de))}</b>${m.modelo ? `<span class="selo" title="Modelo usado nesta resposta">${esc(m.modelo)}</span>` : ""}${hora(m.criada_em)}</div><div class="md">${md(m.texto)}</div></div></div>`);
       // Fim de um turno: mostra quem trabalhou nele.
       const prox = msgs[i + 1];
-      if (m.de !== "humano" && m.de !== "agenda" && (!prox || prox.de === "humano" || prox.de === "agenda")) {
-        const pedido = [...pedidos].reverse().find((p) => p.id < m.id);
-        if (pedido) html.push(quemTrabalhou(pedido, pedidos[pedidos.indexOf(pedido) + 1], tarefasChat, m.de));
+      // (também sem resposta ainda: assim dá para ver o andamento e parar no meio)
+      if (!prox || prox.de === "humano" || prox.de === "agenda") {
+        const pedido = m.de === "humano" || m.de === "agenda" ? m : [...pedidos].reverse().find((p) => p.id < m.id);
+        const respondeu = m.de === "humano" || m.de === "agenda" || m.de === "escritorio" ? null : m.de;
+        if (pedido) html.push(quemTrabalhou(pedido, pedidos[pedidos.indexOf(pedido) + 1], tarefasChat, respondeu));
       }
     });
     $("#fio").innerHTML = msgs.length ? html.join("") : boasVindas(naEquipe);
@@ -1096,7 +1134,7 @@ function renderConfig() {
 }
 
 async function atualizar(forcar) {
-  try { estado = await api("estado" + (forcar ? "?atualizar=1" : "")); render(); }
+  try { estado = await api("estado" + (forcar ? "?atualizar=1" : "")); render(); atualizarAndamento(); }
   catch { avisar("Não consegui falar com o servidor do KTN Office. Ele está rodando (npm start)?"); }
 }
 
@@ -1133,11 +1171,11 @@ texto.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftK
 $("#formChat").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const t = texto.value.trim(); if (!t && !anexos.length) return;
-  const manual = modoEquipe.modo === "manual";
-  if (manual && !iasManuais().length) { avisar("No modo manual, marque pelo menos uma IA."); $("#btnModoEquipe").click(); return; }
+  const manual = modoEquipe.modo !== "auto";
+  if (manual && !iasManuais().length) { avisar("Marque pelo menos uma IA."); $("#btnModoEquipe").click(); return; }
   $("#btnEnviar").disabled = true;
   try {
-    const m = await api("mensagem", { texto: t, conversa_id: conversaAtual, anexos: anexos.map(({ nome, dados }) => ({ nome, dados })), ...(manual ? { equipe: iasManuais() } : {}) });
+    const m = await api("mensagem", { texto: t, conversa_id: conversaAtual, anexos: anexos.map(({ nome, dados }) => ({ nome, dados })), ...(manual ? { equipe: iasManuais(), modo: modoEquipe.modo } : {}) });
     texto.value = ""; anexos = []; renderAnexos();
     if (m.conversa_id !== conversaAtual) { conversaAtual = m.conversa_id; try { localStorage.setItem("ktn-chat", String(m.conversa_id)); } catch {} memoriaCarregada = null; }
     await atualizar(); $("#rolagem").scrollTop = 1e9;
@@ -1274,9 +1312,11 @@ $("#cardGithub").addEventListener("click", async (ev) => {
 const ICONE_STATUS = { entregue: "✔", em_andamento: "⏳", aberta: "⏳", cancelada: "✖" };
 function quemTrabalhou(pedido, proximo, tarefas, respondeu) {
   const doTurno = tarefas
-    .filter((t) => t.criada_em >= pedido.criada_em && (!proximo || t.criada_em < proximo.criada_em))
+    // Cada parte sabe de qual pedido veio (pedido_id); tarefas antigas, sem isso, caem pelo horário.
+    .filter((t) => t.pedido_id ? t.pedido_id === pedido.id : t.criada_em >= pedido.criada_em && (!proximo || t.criada_em < proximo.criada_em))
     .sort((a, b) => a.id - b.id);
   if (!doTurno.length) {
+    if (!respondeu) return "";
     return `<div class="equipeTurno so"><span>Respondido só por ${esc(nome(respondeu))}, sem dividir com a equipe.</span>
       <button type="button" class="btn pequeno" data-toda-equipe="${pedido.id}" title="Pede de novo, dividindo entre todas as IAs">Pedir para toda a equipe</button></div>`;
   }
@@ -1287,14 +1327,36 @@ function quemTrabalhou(pedido, proximo, tarefas, respondeu) {
     const ms = [...new Set(doTurno.filter((t) => (t.responsavel || t.para) === a).map(modeloDe).filter(Boolean))];
     return `${esc(nome(a))}${ms.length ? ` <span class="fraco">(${ms.map(esc).join(", ")})</span>` : ""}`;
   }).join(" · ");
-  return `<details class="equipeTurno"><summary>${ias.map((a) => avatar(a, "mini")).join("")}
-      <span>${resumo} · ${doTurno.filter((t) => t.status === "entregue").length} de ${doTurno.length} partes prontas</span></summary>
+  const pendentes = doTurno.filter((t) => t.status === "aberta" || t.status === "em_andamento").length;
+  return `<details class="equipeTurno"${pendentes ? " open" : ""}><summary>${ias.map((a) => avatar(a, "mini")).join("")}
+      <span>${resumo} · ${doTurno.filter((t) => t.status === "entregue").length} de ${doTurno.length} partes prontas</span>
+      ${pendentes ? `<button type="button" class="btn pequeno pararPedido" data-parar="${pedido.id}" title="Cancela as partes que faltam e interrompe quem está trabalhando nelas">⏹ Parar</button>` : ""}</summary>
     ${doTurno.map((t) => `<details class="parteTurno"><summary>${avatar(t.responsavel || t.para, "mini")}<b>${esc(nome(t.responsavel || t.para))}</b>
-        <span class="selo">${ICONE_STATUS[t.status] || ""} ${esc(t.status.replace("_", " "))}</span>${modeloDe(t) ? `<span class="selo" title="${t.modelo_usado && t.modelo && t.modelo_usado !== t.modelo ? `pedido: ${esc(t.modelo)}; o plano não liberava, rodou com ${esc(t.modelo_usado)}` : "modelo usado"}">${esc(modeloDe(t))}</span>` : ""}<span class="tit">${esc(t.titulo)}</span></summary>
+        <span class="selo">${ICONE_STATUS[t.status] || ""} ${esc(t.status.replace("_", " "))}</span>${modeloDe(t) ? `<span class="selo" title="${t.modelo_usado && t.modelo && t.modelo_usado !== t.modelo ? `pedido: ${esc(t.modelo)}; o plano não liberava, rodou com ${esc(t.modelo_usado)}` : "modelo usado"}">${esc(modeloDe(t))}</span>` : ""}<span class="tit">${esc(t.titulo)}</span>${t.status === "em_andamento" || t.status === "aberta" ? `<span class="vivoParte" data-vivo-tarefa="${t.id}"></span>` : ""}</summary>
         <div class="md">${t.resultado ? md(t.resultado.length > 6000 ? t.resultado.slice(0, 6000) + "\n\n…(cortado)" : t.resultado) : "<i>Ainda sem resultado.</i>"}</div></details>`).join("")}
   </details>`;
 }
+// Andamento ao vivo: preenche o "o que está fazendo agora" sem redesenhar o chat (não fecha o que está aberto).
+function atualizarAndamento() {
+  const trab = estado?.runner?.trabalhando || {};
+  for (const el of document.querySelectorAll("[data-vivo-tarefa]")) {
+    const id = el.dataset.vivoTarefa;
+    const quem = Object.entries(trab).find(([, w]) => w.oque === `tarefa #${id}`);
+    const frase = quem ? quem[1].progresso?.at(-1)?.frase : "";
+    el.textContent = quem ? `· ${frase || "trabalhando…"}` : "· na fila";
+    el.title = quem ? (quem[1].progresso || []).map((p) => p.frase).join("\n") : "Esperando a IA ficar livre";
+  }
+}
 $("#fio").addEventListener("click", async (ev) => {
+  const parar = ev.target.closest("[data-parar]");
+  if (parar) {
+    ev.preventDefault();
+    if (!confirm("Parar este pedido? As partes que faltam são canceladas e quem está trabalhando nelas é interrompido.")) return;
+    parar.disabled = true;
+    try { const r = await api("pedido/parar", { id: Number(parar.dataset.parar) }); avisar(`Parado: ${r.canceladas} parte(s) cancelada(s).`); }
+    catch (e) { avisar(e.message); parar.disabled = false; }
+    atualizar(); return;
+  }
   const b = ev.target.closest("[data-toda-equipe]"); if (!b) return;
   const pedido = estado.mensagens.find((m) => m.id === Number(b.dataset.todaEquipe)); if (!pedido) return;
   b.disabled = true;
@@ -1310,20 +1372,32 @@ let modoEquipe = { modo: "auto", ias: [] };
 try { modoEquipe = { ...modoEquipe, ...JSON.parse(localStorage.getItem("ktn-modo-equipe") || "{}") }; } catch {}
 let equipeDisponivel = [];
 function guardarModo() { try { localStorage.setItem("ktn-modo-equipe", JSON.stringify(modoEquipe)); } catch {} }
+function cotaDe(id) { return (estado?.status || []).find((st) => st.agente === id)?.cota?.situacao || "ok"; }
 function iasManuais() { return modoEquipe.ias.filter((id) => equipeDisponivel.some((d) => d.id === id)); }
 function desenharModo() {
   const b = $("#btnModoEquipe");
-  if (modoEquipe.modo === "manual") {
+  if (modoEquipe.modo !== "auto") {
     const ias = iasManuais();
-    b.innerHTML = `<span class="avs">${ias.map((id) => avatar(id, "mini")).join("")}</span>Manual${ias.length ? ` · ${ias.length} IA${ias.length > 1 ? "s" : ""}` : ": escolha"}`;
+    const rotulo = modoEquipe.modo === "comparar" ? "Comparar" : "Manual";
+    b.innerHTML = `<span class="avs">${ias.map((id) => avatar(id, "mini")).join("")}</span>${rotulo}${ias.length ? ` · ${ias.length} IA${ias.length > 1 ? "s" : ""}` : ": escolha"}`;
   } else b.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4.5"/></svg>Automático`;
   for (const r of document.querySelectorAll('[name="modoEquipe"]')) r.checked = r.value === modoEquipe.modo;
   const lista = $("#listaModo");
-  lista.hidden = modoEquipe.modo !== "manual";
+  lista.hidden = modoEquipe.modo === "auto";
   if (!$("#painelModo").contains(document.activeElement) || !lista.children.length) {
-    lista.innerHTML = equipeDisponivel.map((d) => `<label><input type="checkbox" value="${esc(d.id)}" ${modoEquipe.ias.includes(d.id) ? "checked" : ""}>${avatar(d.id, "mini")}${esc(nome(d.id))}${d.id === estado?.runner?.coordenadora ? ' <small style="color:var(--fraco)">(coord.)</small>' : ""}</label>`).join("");
+    lista.innerHTML = equipeDisponivel.map((d) => {
+      const c = cotaDe(d.id);
+      const selo = c === "sem_cota" ? ' <small class="cotaRuim" title="Atingiu o limite do plano">sem cota</small>' : c === "baixa" ? ' <small class="cotaBaixa" title="Pouca cota sobrando">cota baixa</small>' : "";
+      return `<label><input type="checkbox" value="${esc(d.id)}" ${modoEquipe.ias.includes(d.id) ? "checked" : ""}>${avatar(d.id, "mini")}${esc(nome(d.id))}${d.id === estado?.runner?.coordenadora ? ' <small style="color:var(--fraco)">(coord.)</small>' : ""}${selo}</label>`;
+    }).join("");
   }
-  $("#avisoModo").hidden = !(modoEquipe.modo === "manual" && !iasManuais().length);
+  // Aviso de custo: quanto mais IAs, mais cota; e quem está com pouca cota.
+  const marcadas = iasManuais();
+  const apertadas = marcadas.filter((id) => ["baixa", "sem_cota"].includes(cotaDe(id)));
+  $("#custoModo").hidden = modoEquipe.modo === "auto" || !marcadas.length;
+  $("#custoModo").innerHTML = `${marcadas.length > 1 ? `${marcadas.length} IAs vão` : "1 IA vai"} gastar cota${modoEquipe.modo === "comparar" ? ", cada uma com a pergunta inteira" : ""}.`
+    + (apertadas.length ? ` <b>Atenção:</b> ${apertadas.map((id) => `${esc(nome(id))} (${cotaDe(id) === "sem_cota" ? "sem cota" : "cota baixa"})`).join(", ")}.` : "");
+  $("#avisoModo").hidden = !(modoEquipe.modo !== "auto" && !iasManuais().length);
 }
 $("#btnModoEquipe").addEventListener("click", () => {
   const p = $("#painelModo"); p.hidden = !p.hidden;
@@ -1334,7 +1408,7 @@ $("#painelModo").addEventListener("change", (ev) => {
   if (ev.target.name === "modoEquipe") {
     modoEquipe.modo = ev.target.value;
     // Primeira vez no manual: já marca a coordenadora, para nunca ficar vazio.
-    if (modoEquipe.modo === "manual" && !iasManuais().length && estado?.runner?.coordenadora) modoEquipe.ias = [estado.runner.coordenadora];
+    if (modoEquipe.modo !== "auto" && !iasManuais().length && estado?.runner?.coordenadora) modoEquipe.ias = [estado.runner.coordenadora];
     $("#listaModo").innerHTML = ""; // redesenha as caixinhas com a escolha atual
   } else if (ev.target.type === "checkbox") {
     modoEquipe.ias = [...$("#listaModo").querySelectorAll("input:checked")].map((i) => i.value);

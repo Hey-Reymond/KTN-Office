@@ -14,7 +14,7 @@ import { lerConfigGithub, localizarGh, reposDaConta, statusGithub } from "./gith
 import { aplicarNoProjeto, ehRepositorio, limparWorktrees } from "./git.js";
 import { pastaDoChat } from "./integracao.js";
 import { salvarAnexos, textoAnexos } from "./anexos.js";
-import { abrirNoSistema, lerDaBiblioteca, listarBiblioteca, pastaAnexos, pastaBiblioteca, type TipoItem } from "./biblioteca.js";
+import { abrirNoSistema, configBiblioteca, fixarNaBiblioteca, lerDaBiblioteca, limparBiblioteca, listarBiblioteca, pastaAnexos, pastaBiblioteca, usoBiblioteca, type ConfigBiblioteca, type TipoItem } from "./biblioteca.js";
 import { descrever, dispararUm } from "./agenda.js";
 import { apagarReceita, listarReceitas, salvarReceita } from "./receitas.js";
 import { salvarCustom } from "./equipe/registro.js";
@@ -331,8 +331,9 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
         conversa = escritorio.criarConversa(texto.split("\n")[0].slice(0, 50)).id;
       }
       // Anexos vão para a biblioteca: ficam disponíveis para todas as IAs e todos os chats.
-      // Modo manual: o humano escolhe quais IAs participam (pelo menos uma). Sem lista = automático.
+      // Modo manual/comparar: o humano escolhe quais IAs participam (pelo menos uma). Sem lista = automático.
       let equipeEscolhida: string[] | null = null;
+      const modo = req.body?.modo === "comparar" ? "comparar" : "manual";
       if (Array.isArray(req.body?.equipe)) {
         const ativas = equipeAtiva(escritorio.lerConfig<string[]>("foraDaEquipe", []));
         equipeEscolhida = [...new Set(req.body.equipe.map((x: unknown) => String(x).trim().toLowerCase()).filter(Boolean))] as string[];
@@ -341,7 +342,14 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
         if (fora.length) throw new Error(`Não estão na equipe: ${fora.join(", ")}.`);
       }
       const salvos = await salvarAnexos(pastaDoChat(escritorio, conversa), anexos, pastaAnexos(escritorio, conversa));
-      return escritorio.enviarMensagem("humano", para, texto + textoAnexos(salvos), null, conversa, equipeEscolhida);
+      const completo = texto + textoAnexos(salvos);
+      const msg = escritorio.enviarMensagem("humano", para, completo, null, conversa, equipeEscolhida, equipeEscolhida ? modo : null);
+      if (equipeEscolhida && modo === "comparar") {
+        // O escritório já manda a pergunta inteira para cada IA; a coordenadora só entra no fim, para comparar.
+        escritorio.marcarLida(msg.id);
+        escritorio.abrirComparacao(para, conversa, completo, equipeEscolhida);
+      }
+      return msg;
     }),
   );
 
@@ -462,15 +470,32 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
     }),
   );
 
+  // Botão Parar de um pedido no chat.
+  api.post("/pedido/parar", protegido, tentar((req) => runner.pararPedido(Number(req.body?.id))));
+
   // ---------- Biblioteca (compartilhada entre chats e IAs) ----------
   api.get(
     "/biblioteca",
     tentar((req) => {
       const tipo = ["repo", "anexo", "entrega"].includes(String(req.query.tipo)) ? (String(req.query.tipo) as TipoItem) : undefined;
-      return { pasta: pastaBiblioteca(escritorio), itens: listarBiblioteca(escritorio, String(req.query.busca ?? ""), tipo) };
+      const { maxMB, dias } = configBiblioteca(escritorio);
+      return { pasta: pastaBiblioteca(escritorio), maxMB, dias, usoBytes: usoBiblioteca(escritorio), itens: listarBiblioteca(escritorio, String(req.query.busca ?? ""), tipo) };
     }),
   );
   api.get("/biblioteca/ler", tentar((req) => ({ texto: lerDaBiblioteca(escritorio, String(req.query.caminho ?? "")) })));
+  api.post("/biblioteca/fixar", protegido, tentar((req) => { fixarNaBiblioteca(escritorio, String(req.body?.caminho ?? ""), !!req.body?.fixar); }));
+  api.post("/biblioteca/limpar", protegido, tentar(() => limparBiblioteca(escritorio)));
+  api.post(
+    "/biblioteca/config",
+    protegido,
+    tentar((req) => {
+      const c = escritorio.lerConfig<ConfigBiblioteca>("biblioteca", {});
+      const maxMB = Math.min(Math.max(Number(req.body?.maxMB) || 2048, 50), 500_000);
+      const dias = Math.min(Math.max(Math.round(Number(req.body?.dias) || 0), 0), 3650);
+      escritorio.gravarConfig("biblioteca", { ...c, maxMB, dias });
+      return limparBiblioteca(escritorio);
+    }),
+  );
   api.post(
     "/biblioteca/abrir",
     protegido,

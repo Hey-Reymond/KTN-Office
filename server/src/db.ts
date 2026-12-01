@@ -9,6 +9,8 @@ export type StatusTarefa = "aberta" | "em_andamento" | "entregue" | "cancelada";
 
 export interface Tarefa {
   id: number;
+  /** Mensagem do humano que originou esta parte (agrupa o "quem trabalhou" no chat). */
+  pedido_id?: number | null;
   titulo: string;
   descricao: string;
   criada_por: string;
@@ -45,6 +47,7 @@ export interface Mensagem {
   conversa_id: number | null;
   /** Modo manual: JSON com as IAs que o humano escolheu para este pedido. null = automático. */
   equipe?: string | null;
+  modo?: string | null;
   lida: number;
   criada_em: string;
 }
@@ -53,6 +56,9 @@ export type StatusProjeto = "dividindo" | "em_andamento" | "integrando" | "conso
 
 export interface Projeto {
   id: number;
+  /** "comparar": cada IA respondeu a mesma pergunta; a coordenadora compara em vez de juntar partes. */
+  tipo?: string | null;
+  pedido_id?: number | null;
   titulo: string;
   pedido: string;
   coordenadora: string;
@@ -181,7 +187,8 @@ export function abrirBanco(arquivo = process.env.KTN_DB ?? path.resolve("office.
   }
   const novas: [string, string][] = [
     ["conversas", "pasta TEXT"], ["tarefas", "pasta TEXT"], ["tarefas", "branch TEXT"], ["tarefas", "base TEXT"],
-    ["projetos", "pasta_final TEXT"], ["projetos", "branch_final TEXT"], ["tarefas", "revisa INTEGER"], ["tarefas", "modelo_usado TEXT"], ["mensagens", "modelo TEXT"], ["mensagens", "equipe TEXT"],
+    ["projetos", "pasta_final TEXT"], ["projetos", "branch_final TEXT"], ["tarefas", "revisa INTEGER"], ["tarefas", "modelo_usado TEXT"], ["mensagens", "modelo TEXT"], ["mensagens", "equipe TEXT"], ["mensagens", "modo TEXT"],
+    ["tarefas", "pedido_id INTEGER"], ["projetos", "pedido_id INTEGER"], ["projetos", "tipo TEXT"],
     ["agentes", "cota_percentual INTEGER"], ["agentes", "cota_renova INTEGER"], ["agentes", "cota_lida_em INTEGER"],
     ["agentes", "sem_cota_ate INTEGER"], ["agentes", "limite_5h INTEGER"],
   ];
@@ -251,8 +258,8 @@ export class Escritorio {
     conversaId: number | null = null,
   ): Tarefa {
     const info = this.db
-      .prepare(`INSERT INTO tarefas (titulo, descricao, criada_por, para, modelo, conversa_id) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(titulo, descricao, criadaPor, para, modelo, conversaId);
+      .prepare(`INSERT INTO tarefas (titulo, descricao, criada_por, para, modelo, conversa_id, pedido_id) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(titulo, descricao, criadaPor, para, modelo, conversaId, this.ultimoPedidoId(conversaId));
     const tarefa = this.tarefa(Number(info.lastInsertRowid))!;
     if (para) {
       const sugestao = modelo ? ` (modelo sugerido: ${modelo})` : "";
@@ -332,6 +339,7 @@ export class Escritorio {
     tarefaId: number | null = null,
     conversaId: number | null = null,
     equipe: string[] | null = null,
+    modo: "manual" | "comparar" | null = null,
   ): Mensagem {
     // Resposta pro humano sem chat informado: vai pro último chat em que o humano falou com essa IA.
     let conversa = conversaId;
@@ -342,8 +350,8 @@ export class Escritorio {
       this.db.prepare(`UPDATE conversas SET atualizada_em = datetime('now') WHERE id = ?`).run(conversa);
     }
     const info = this.db
-      .prepare(`INSERT INTO mensagens (de, para, texto, tarefa_id, conversa_id, equipe) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(de, para, texto, tarefaId, conversa, equipe?.length ? JSON.stringify(equipe) : null);
+      .prepare(`INSERT INTO mensagens (de, para, texto, tarefa_id, conversa_id, equipe, modo) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(de, para, texto, tarefaId, conversa, equipe?.length ? JSON.stringify(equipe) : null, equipe?.length ? (modo ?? "manual") : null);
     const m = this.db.prepare(`SELECT * FROM mensagens WHERE id = ?`).get(info.lastInsertRowid) as Mensagem;
     if (para === "humano") this.avisarHumano({ titulo: de === "escritorio" ? "KTN Office" : `${de} respondeu`, texto, urgente: false });
     return m;
@@ -360,6 +368,57 @@ export class Escritorio {
       .get(conversaId) as { para: string; equipe: string | null; criada_em: string } | undefined;
     if (!m?.equipe) return null;
     try { return { ias: JSON.parse(m.equipe), para: m.para, desde: m.criada_em }; } catch { return null; }
+  }
+
+  /** Para um pedido: cancela os projetos e as partes que ainda não terminaram. Devolve as tarefas canceladas. */
+  pararPedido(pedidoId: number): Tarefa[] {
+    const pendentes = this.db
+      .prepare(`SELECT * FROM tarefas WHERE pedido_id = ? AND status IN ('aberta', 'em_andamento')`)
+      .all(pedidoId) as Tarefa[];
+    // Projetos primeiro: assim cancelar as partes não acorda a coordenadora para juntar nada.
+    this.db.prepare(`UPDATE projetos SET status = 'cancelado', atualizado_em = datetime('now') WHERE pedido_id = ? AND status NOT IN ('concluido', 'cancelado')`).run(pedidoId);
+    for (const t of pendentes) this.cancelarTarefa(t.id, "Parado pelo humano.");
+    return pendentes;
+  }
+
+  mensagem(id: number): Mensagem | undefined {
+    return this.db.prepare(`SELECT * FROM mensagens WHERE id = ?`).get(id) as Mensagem | undefined;
+  }
+
+  marcarLida(mensagemId: number) {
+    this.db.prepare(`UPDATE mensagens SET lida = 1 WHERE id = ?`).run(mensagemId);
+  }
+
+  /**
+   * Modo Comparar: a MESMA pergunta vai inteira para cada IA escolhida (uma parte por IA), e no fim
+   * a coordenadora compara as respostas. Criado direto pelo escritório, sem depender da coordenadora dividir.
+   */
+  abrirComparacao(coordenadora: string, conversaId: number, pergunta: string, ias: string[]): Projeto {
+    const titulo = `Comparar: ${pergunta.split("\n")[0].slice(0, 60)}`;
+    const p = this.criarProjeto(coordenadora, titulo, pergunta, conversaId);
+    this.db.prepare(`UPDATE projetos SET tipo = 'comparar' WHERE id = ?`).run(p.id);
+    this.distribuirProjeto(
+      coordenadora,
+      p.id,
+      ias.map((para) => ({
+        para,
+        titulo: `Sua resposta: ${pergunta.split("\n")[0].slice(0, 60)}`,
+        descricao:
+          `MODO COMPARAR: outras IAs recebem esta mesma pergunta. Responda por completo e de forma independente, ` +
+          `com o seu melhor raciocínio. Cite fontes se pesquisar e diga o quanto tem certeza. Não edite arquivos do projeto.\n\n` +
+          `Pergunta do humano:\n${pergunta}`,
+      })),
+      ias,
+      ias,
+    );
+    return this.projeto(p.id)!;
+  }
+
+  /** Último pedido (mensagem do humano ou da agenda) de um chat: é a ele que novas partes pertencem. */
+  ultimoPedidoId(conversaId: number | null | undefined): number | null {
+    if (!conversaId) return null;
+    const r = this.db.prepare(`SELECT id FROM mensagens WHERE conversa_id = ? AND de IN ('humano', 'agenda') ORDER BY id DESC LIMIT 1`).get(conversaId) as { id: number } | undefined;
+    return r?.id ?? null;
   }
 
   /** IAs que já receberam alguma tarefa neste chat desde um momento (para conferir a divisão manual). */
@@ -665,8 +724,8 @@ export class Escritorio {
   criarProjeto(coordenadora: string, titulo: string, pedido: string, conversaId: number | null = null): Projeto {
     const conversa = conversaId ?? this.conversaAtualCom(coordenadora);
     const info = this.db
-      .prepare(`INSERT INTO projetos (titulo, pedido, coordenadora, conversa_id) VALUES (?, ?, ?, ?)`)
-      .run(titulo, pedido, coordenadora, conversa);
+      .prepare(`INSERT INTO projetos (titulo, pedido, coordenadora, conversa_id, pedido_id) VALUES (?, ?, ?, ?, ?)`)
+      .run(titulo, pedido, coordenadora, conversa, this.ultimoPedidoId(conversa));
     this.registrarEvento(coordenadora, "projeto", `Abriu o projeto #${info.lastInsertRowid}: ${titulo}`);
     return this.projeto(Number(info.lastInsertRowid))!;
   }
@@ -706,8 +765,8 @@ export class Escritorio {
     const criar = this.db.transaction(() => {
       const tarefas = partes.map((x) => {
         const info = this.db
-          .prepare(`INSERT INTO tarefas (titulo, descricao, criada_por, para, modelo, projeto_id, conversa_id, pasta, branch, base) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(x.titulo, x.descricao, coordenadora, x.para, x.modelo ?? null, id, p.conversa_id, x.pasta ?? null, x.branch ?? null, x.base ?? null);
+          .prepare(`INSERT INTO tarefas (titulo, descricao, criada_por, para, modelo, projeto_id, conversa_id, pasta, branch, base, pedido_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(x.titulo, x.descricao, coordenadora, x.para, x.modelo ?? null, id, p.conversa_id, x.pasta ?? null, x.branch ?? null, x.base ?? null, p.pedido_id ?? this.ultimoPedidoId(p.conversa_id));
         return this.tarefa(Number(info.lastInsertRowid))!;
       });
       this.db.prepare(`UPDATE projetos SET status = 'em_andamento', atualizado_em = datetime('now') WHERE id = ?`).run(id);
@@ -745,11 +804,16 @@ export class Escritorio {
     const partes = this.partesDoProjeto(id);
     this.db.prepare(`UPDATE projetos SET status = 'consolidando', atualizado_em = datetime('now') WHERE id = ?`).run(id);
     const canceladas = partes.filter((t) => t.status === "cancelada").length;
+    const comparar = p.tipo === "comparar";
     this.enviarMensagem(
       "escritorio",
       p.coordenadora,
       `Projeto #${id} (${p.titulo}): todas as ${partes.length} partes terminaram${canceladas ? ` (${canceladas} cancelada(s))` : ""}. ` +
-        `Use status_projeto para ler as entregas, faça o merge com a sua parte e finalize com concluir_projeto.${extra ? `\n\n${extra}` : ""}`,
+        (comparar
+          ? `MODO COMPARAR: cada IA respondeu a MESMA pergunta. Leia com status_projeto e finalize com concluir_projeto trazendo: ` +
+            `a resposta final; onde as IAs concordam; onde discordam (quem disse o quê); e qual resposta é mais confiável e por quê.`
+          : `Use status_projeto para ler as entregas, faça o merge com a sua parte e finalize com concluir_projeto.`) +
+        `${extra ? `\n\n${extra}` : ""}`,
       null,
       p.conversa_id,
     );
@@ -782,8 +846,8 @@ export class Escritorio {
       `e liste o que encontrou e o que corrigiu.`,
     ].join("\n");
     const info = this.db
-      .prepare(`INSERT INTO tarefas (titulo, descricao, criada_por, para, projeto_id, conversa_id, pasta, base, revisa) VALUES (?, ?, 'escritorio', ?, ?, ?, ?, ?, ?)`)
-      .run(`Revisar: ${t.titulo}`, descricao, revisor, t.projeto_id, t.conversa_id, t.pasta, t.base, t.id);
+      .prepare(`INSERT INTO tarefas (titulo, descricao, criada_por, para, projeto_id, conversa_id, pasta, base, revisa, pedido_id) VALUES (?, ?, 'escritorio', ?, ?, ?, ?, ?, ?, ?)`)
+      .run(`Revisar: ${t.titulo}`, descricao, revisor, t.projeto_id, t.conversa_id, t.pasta, t.base, t.id, t.pedido_id ?? null);
     const r = this.tarefa(Number(info.lastInsertRowid))!;
     this.enviarMensagem("escritorio", revisor, `Nova tarefa #${r.id} pra você: revisar o trabalho de ${t.responsavel} (#${t.id}).`, r.id);
     this.registrarEvento(revisor, "projeto", `Revisão cruzada: ${revisor} vai revisar a tarefa #${t.id} de ${t.responsavel}.`);

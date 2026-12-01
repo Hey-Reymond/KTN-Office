@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nomeSeguro } from "./anexos.js";
@@ -12,8 +12,24 @@ import type { Escritorio, Tarefa } from "./db.js";
  *   entregas/<chat>/      o resultado de cada parte, em .md (qual IA, qual modelo)
  * Só entra o que o humano anexa e o que as IAs entregam: nada de senhas ou login dos CLIs.
  */
+export interface ConfigBiblioteca {
+  pasta?: string;
+  /** Tamanho máximo de anexos + entregas (os repositórios não entram na limpeza). */
+  maxMB?: number;
+  /** Apaga anexos/entregas não fixados mais velhos que isso. */
+  dias?: number;
+  /** Caminhos fixados: nunca são apagados. */
+  fixados?: string[];
+}
+export const LIMITE_PADRAO = { maxMB: 2048, dias: 90 };
+
+export function configBiblioteca(esc?: Escritorio): Required<Omit<ConfigBiblioteca, "pasta">> & ConfigBiblioteca {
+  const c = esc?.lerConfig<ConfigBiblioteca>("biblioteca", {}) ?? {};
+  return { ...c, maxMB: c.maxMB ?? LIMITE_PADRAO.maxMB, dias: c.dias ?? LIMITE_PADRAO.dias, fixados: c.fixados ?? [] };
+}
+
 export function pastaBiblioteca(esc?: Escritorio): string {
-  return esc?.lerConfig<{ pasta?: string }>("biblioteca", {}).pasta || process.env.KTN_BIBLIOTECA || path.join(os.homedir(), "KTN-Office-biblioteca");
+  return configBiblioteca(esc).pasta || process.env.KTN_BIBLIOTECA || path.join(os.homedir(), "KTN-Office-biblioteca");
 }
 
 /** "Placa de vídeo / até 3 mil" → "placa-de-vídeo-até-3-mil" (só letras e números, seguro no Windows). */
@@ -55,7 +71,7 @@ export function salvarEntregaNaBiblioteca(esc: Escritorio, t: Tarefa, modelo?: s
 }
 
 export type TipoItem = "repo" | "anexo" | "entrega";
-export interface ItemBiblioteca { tipo: TipoItem; nome: string; chat: string; caminho: string; bytes: number; modificado: number }
+export interface ItemBiblioteca { tipo: TipoItem; nome: string; chat: string; caminho: string; bytes: number; modificado: number; fixado?: boolean }
 
 function arquivosDe(raiz: string, tipo: TipoItem): ItemBiblioteca[] {
   if (!existsSync(raiz)) return [];
@@ -80,6 +96,8 @@ export function listarBiblioteca(esc: Escritorio, busca = "", tipo?: TipoItem, l
     ...arquivosDe(path.join(raiz, "anexos"), "anexo"),
     ...arquivosDe(path.join(raiz, "entregas"), "entrega"),
   ];
+  const fixados = new Set(configBiblioteca(esc).fixados);
+  for (const i of itens) i.fixado = fixados.has(i.caminho);
   if (tipo) itens = itens.filter((i) => i.tipo === tipo);
   const termos = busca.toLowerCase().split(/\s+/).filter(Boolean);
   if (termos.length) {
@@ -89,7 +107,8 @@ export function listarBiblioteca(esc: Escritorio, busca = "", tipo?: TipoItem, l
       return termos.every((t) => alvo.includes(t));
     });
   }
-  return itens.sort((a, b) => b.modificado - a.modificado).slice(0, limite);
+  // Fixados primeiro, depois os mais recentes.
+  return itens.sort((a, b) => Number(!!b.fixado) - Number(!!a.fixado) || b.modificado - a.modificado).slice(0, limite);
 }
 
 /** Garante que o caminho está DENTRO da biblioteca (nada de ../ para fora). */
@@ -117,4 +136,38 @@ export function abrirNoSistema(esc: Escritorio, caminho: string) {
   const alvo = dentroDaBiblioteca(esc, caminho);
   const [cmd, args] = process.platform === "win32" ? ["explorer.exe", [alvo]] : process.platform === "darwin" ? ["open", [alvo]] : ["xdg-open", [alvo]];
   spawn(cmd, args as string[], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+}
+
+export function fixarNaBiblioteca(esc: Escritorio, caminho: string, fixar: boolean) {
+  const alvo = dentroDaBiblioteca(esc, caminho);
+  const c = esc.lerConfig<ConfigBiblioteca>("biblioteca", {});
+  const fixados = new Set(c.fixados ?? []);
+  if (fixar) fixados.add(alvo); else fixados.delete(alvo);
+  esc.gravarConfig("biblioteca", { ...c, fixados: [...fixados] });
+}
+
+/** Tamanho de anexos + entregas (o que a limpeza controla). */
+export function usoBiblioteca(esc: Escritorio): number {
+  return listarBiblioteca(esc, "", undefined, Infinity).filter((i) => i.tipo !== "repo").reduce((t, i) => t + i.bytes, 0);
+}
+
+/**
+ * Limpeza: apaga anexos e entregas NÃO fixados mais velhos que `dias` e, se ainda passar de `maxMB`,
+ * os mais antigos até caber. Repositórios e fixados nunca são apagados.
+ */
+export function limparBiblioteca(esc: Escritorio, agora = Date.now()): { apagados: number; liberados: number } {
+  const { maxMB, dias } = configBiblioteca(esc);
+  const candidatos = listarBiblioteca(esc, "", undefined, Infinity)
+    .filter((i) => i.tipo !== "repo" && !i.fixado)
+    .sort((a, b) => a.modificado - b.modificado);
+  let total = usoBiblioteca(esc);
+  let apagados = 0, liberados = 0;
+  for (const i of candidatos) {
+    const velho = dias > 0 && agora - i.modificado > dias * 86_400_000;
+    if (!velho && total <= maxMB * 1024 * 1024) break;
+    try { unlinkSync(i.caminho); } catch { continue; }
+    total -= i.bytes; liberados += i.bytes; apagados++;
+    try { const pasta = path.dirname(i.caminho); if (!readdirSync(pasta).length) rmdirSync(pasta); } catch { /* pasta em uso */ }
+  }
+  return { apagados, liberados };
 }

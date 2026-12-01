@@ -382,6 +382,41 @@ try {
     esc.gravarConfig("foraDaEquipe", []);
   }
 
+  // ---------- Pedido: partes ligadas à mensagem, modo Comparar e botão Parar ----------
+  {
+    const c = esc.criarConversa("Parar");
+    const pedido = esc.enviarMensagem("humano", "antigravity", "pesquise X", null, c.id, ["antigravity"], "comparar");
+    esc.marcarLida(pedido.id);
+    const proj = esc.abrirComparacao("antigravity", c.id, "pesquise X", ["antigravity"]);
+    assert.equal(proj.tipo, "comparar");
+    assert.equal(proj.pedido_id, pedido.id, "projeto sabe de qual pedido veio");
+    const [parte] = esc.partesDoProjeto(proj.id);
+    assert.equal(parte.pedido_id, pedido.id, "parte sabe de qual pedido veio");
+    assert.match(parte.descricao, /MODO COMPARAR/);
+    // Uma IA trabalhando na parte até alguém apertar Parar
+    let comecou!: () => void;
+    const iniciou = new Promise<void>((ok) => (comecou = ok));
+    let interrompida = false;
+    const rp = new Runner(esc, (id) => ({ id, tipo: "cli", especialidades: [], async trabalhar(_p, o = {}) {
+      esc.pegarTarefa(id, parte.id); comecou();
+      await new Promise<void>((ok) => o.signal?.addEventListener("abort", () => { interrompida = true; ok(); }));
+      return { ok: false, texto: "", erro: "abortado", motivo: "travou" };
+    } }));
+    rp.atualizarConfig({ ligado: true, maxPorHora: 99, coordenadora: "antigravity" });
+    esc.gravarConfig("foraDaEquipe", ["claude"]);
+    await rp.ciclo(); await iniciou;
+    const r = rp.pararPedido(pedido.id);
+    await rp.aguardarOcioso();
+    assert.ok(interrompida, "Parar interrompe a IA na hora");
+    assert.deepEqual(r, { canceladas: 1, interrompidas: ["antigravity"] });
+    assert.equal(esc.tarefa(parte.id)?.status, "cancelada");
+    assert.equal(esc.projeto(proj.id)?.status, "cancelado", "não acorda a coordenadora para juntar");
+    assert.ok(!esc.semCotaAte("antigravity"), "parar não é falta de cota: nada de repassar");
+    assert.match(esc.historicoConversa(c.id).at(-1)?.texto ?? "", /Pedido parado/);
+    rp.atualizarConfig({ ligado: false, coordenadora: "claude" });
+    esc.gravarConfig("foraDaEquipe", []);
+  }
+
   // ---------- Permissões no runner: nível por IA e "uma vez" ----------
   {
     const niveis: (string | undefined)[] = [];

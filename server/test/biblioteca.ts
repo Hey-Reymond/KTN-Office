@@ -40,6 +40,25 @@ try {
   assert.throws(() => bib.lerDaBiblioteca(esc, path.join(tmp, "o.db")), /dentro da biblioteca/);
   assert.throws(() => bib.lerDaBiblioteca(esc, "../o.db"), /dentro da biblioteca/);
 
+  // Fixar e limpar: velhos e excesso saem, fixados e repositórios ficam
+  const { utimesSync, mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(path.join(tmp, "bib", "repos", "eu", "repo"), { recursive: true });
+  const velho = Date.now() / 1000 - 200 * 86400;
+  utimesSync(arq, velho, velho); utimesSync(anexo.caminho, velho, velho);
+  bib.fixarNaBiblioteca(esc, arq, true);
+  assert.ok(bib.listarBiblioteca(esc)[0].fixado, "fixados aparecem primeiro");
+  assert.deepEqual(bib.limparBiblioteca(esc), { apagados: 1, liberados: anexo.bytes });
+  assert.ok(existsSync(arq) && !existsSync(anexo.caminho), "anexo velho sai, entrega fixada fica");
+  assert.ok(existsSync(path.join(tmp, "bib", "repos", "eu", "repo")), "repositório nunca é apagado");
+  // Limite de tamanho: os mais antigos saem até caber
+  esc.gravarConfig("biblioteca", { ...esc.lerConfig("biblioteca", {}), maxMB: 1, dias: 0 });
+  const grande = path.join(tmp, "bib", "entregas", "x");
+  mkdirSync(grande, { recursive: true });
+  writeFileSync(path.join(grande, "a.md"), Buffer.alloc(700 * 1024)); utimesSync(path.join(grande, "a.md"), velho, velho);
+  writeFileSync(path.join(grande, "b.md"), Buffer.alloc(700 * 1024));
+  assert.equal(bib.limparBiblioteca(esc).apagados, 1);
+  assert.ok(!existsSync(path.join(grande, "a.md")) && existsSync(path.join(grande, "b.md")), "apaga o mais antigo até caber");
+
   // Pasta configurável
   esc.gravarConfig("biblioteca", { pasta: path.join(tmp, "outra") });
   assert.equal(bib.pastaBiblioteca(esc), path.join(tmp, "outra"));
