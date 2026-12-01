@@ -597,6 +597,26 @@ export class Escritorio {
       .all(agente) as Tarefa[];
   }
 
+  /** Tarefas que uma IA tinha (abertas ou em andamento) e que podem ir para outra. */
+  tarefasPendentesDe(agente: string): Tarefa[] {
+    return this.db
+      .prepare(`SELECT * FROM tarefas WHERE status IN ('aberta', 'em_andamento') AND (para = ? OR responsavel = ?) ORDER BY id`)
+      .all(agente, agente) as Tarefa[];
+  }
+
+  /** Passa a tarefa para outra IA (mesma pasta/branch: ela continua de onde a outra parou). */
+  reatribuirTarefa(id: number, para: string, motivo: string): Tarefa {
+    const t = this.tarefa(id);
+    if (!t || !["aberta", "em_andamento"].includes(t.status)) throw new Error(`Tarefa #${id} não pode ser repassada.`);
+    this.db
+      .prepare(`UPDATE tarefas SET para = ?, responsavel = NULL, status = 'aberta', atualizada_em = datetime('now') WHERE id = ?`)
+      .run(para, id);
+    const de = t.responsavel ?? t.para ?? "?";
+    this.enviarMensagem("escritorio", para, `Nova tarefa #${id} pra você (repassada de ${de}: ${motivo}). Se houver arquivos já mexidos na pasta, continue de onde parou.`, id);
+    this.registrarEvento(para, "tarefa", `Tarefa #${id} repassada de ${de} para ${para}: ${motivo}`);
+    return this.tarefa(id)!;
+  }
+
   cancelarTarefa(id: number, motivo: string) {
     this.db
       .prepare(`UPDATE tarefas SET status = 'cancelada', resultado = ?, atualizada_em = datetime('now') WHERE id = ?`)

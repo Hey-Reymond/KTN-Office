@@ -8,6 +8,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { pastaDados } from "../memoria.js";
+import { diagnosticarParada } from "../cota.js";
 import { URL_OFFICE } from "./detectar.js";
 import { CliAgent, type Funcionario, type OpcoesTrabalho, type ResultadoTrabalho } from "./funcionario.js";
 import { resolverModelo, type ConfigCli } from "./registro.js";
@@ -231,7 +232,8 @@ export class ApiAgent implements Funcionario {
       return { ok: true, texto: texto.trim(), tokens };
     } catch (e) {
       const erro = controle.signal.aborted ? "Tempo esgotado." : e instanceof Error ? e.message : String(e);
-      return { ok: false, texto: "", erro, tokens, semCota: /\b429\b|quota|rate.?limit|insufficient/i.test(erro) };
+      const motivo = controle.signal.aborted ? "travou" : diagnosticarParada(erro);
+      return { ok: false, texto: "", erro, tokens, motivo, semCota: motivo === "cota" };
     } finally {
       clearTimeout(timer);
       await cliente.close().catch(() => {});

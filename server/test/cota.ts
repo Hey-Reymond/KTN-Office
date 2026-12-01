@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ERRO_COTA, esperaDoErro, lerCotaDaSaida, situacaoCota } from "../src/cota.js";
+import { diagnosticarParada, ERRO_COTA, esperaDoErro, lerCotaDaSaida, situacaoCota } from "../src/cota.js";
+import { rodar } from "../src/equipe/processo.js";
 
 const agora = Date.UTC(2026, 10, 26, 12, 0, 0);
 // Codex (JSONL com rate_limits)
@@ -23,6 +24,17 @@ assert.equal(esperaDoErro("Try again in 2 hours", agora), agora + 7_200_000);
 assert.equal(esperaDoErro("tente em 30 minutos", agora), agora + 1_800_000);
 assert.equal(esperaDoErro("limite", agora), agora + 3_600_000);
 assert.ok(esperaDoErro("Your limit resets at 3pm", agora) > agora);
+assert.equal(diagnosticarParada("Claude AI usage limit reached|1764600000"), "cota");
+assert.equal(diagnosticarParada("Your credit balance is too low to access the Anthropic API"), "cota");
+assert.equal(diagnosticarParada("prompt is too long: 210000 tokens > 200000 maximum"), "contexto");
+assert.equal(diagnosticarParada("This model's maximum context length is 128000 tokens"), "contexto");
+assert.equal(diagnosticarParada("erro qualquer"), "outro");
+assert.equal(diagnosticarParada("x", { percentual: 100 }), "cota", "o CLI disse que a janela acabou");
+// Programa calado além do limite é encerrado como "travou"
+const calado = await rodar(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], { inatividadeMs: 400, timeoutMs: 20000 });
+assert.equal(calado.travou, true);
+const falante = await rodar(process.execPath, ["-e", "let i=0; const t=setInterval(()=>{console.log(i); if(++i>4){clearInterval(t)}},150)"], { inatividadeMs: 400 });
+assert.equal(falante.travou, undefined, "quem dá sinal não é cortado");
 assert.equal(situacaoCota(85, null, agora), "baixa");
 assert.equal(situacaoCota(10, agora + 1, agora), "sem_cota");
 assert.equal(situacaoCota(null, null, agora), "ok");

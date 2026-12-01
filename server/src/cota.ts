@@ -5,7 +5,19 @@
 
 /** Erro de limite de uso/cota (diferente de erro de modelo ou de código). */
 export const ERRO_COTA =
-  /usage limit|rate[ _-]?limit|quota|\b429\b|resource[ _-]?exhausted|too many requests|limit (?:reached|exceeded)|out of credits|insufficient[_ ]quota|hit your limit/i;
+  /usage limit|rate[ _-]?limit|quota|\b429\b|resource[ _-]?exhausted|too many requests|limit (?:reached|exceeded)|out of credits|insufficient[_ ]quota|hit your limit|credit balance (?:is )?too low|(?:5|five)[- ]hour limit|weekly limit|limite de uso|cota (?:esgotada|excedida)|billing|payment required|\b402\b/i;
+
+/** Conversa/arquivos grandes demais para o modelo (não é falta de cota: é a "memória" da IA que encheu). */
+export const ERRO_CONTEXTO =
+  /context(?:[ _-]?(?:length|window))? (?:exceeded|too long|limit)|maximum context|context_length_exceeded|prompt is too long|input is too long|too many (?:input )?tokens|token limit exceeded|request too large|exceeds? the (?:model'?s? )?(?:maximum|context)/i;
+
+/** Por que a IA parou: cota do plano, contexto cheio ou outro problema. */
+export function diagnosticarParada(texto: string, cota?: LeituraCota): "cota" | "contexto" | "outro" {
+  if (ERRO_CONTEXTO.test(texto)) return "contexto";
+  if (ERRO_COTA.test(texto)) return "cota";
+  if (cota?.percentual != null && cota.percentual >= 98) return "cota"; // o próprio CLI disse que a janela acabou
+  return "outro";
+}
 
 export interface LeituraCota {
   percentual?: number; // 0–100 usado da janela atual

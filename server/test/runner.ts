@@ -320,6 +320,45 @@ try {
     salvarCustom("codex", { ativo: false } as never); // tira da equipe para os próximos testes
   }
 
+  // ---------- IA sem cota / travada: descansa e as tarefas dela vão sozinhas para outra IA ----------
+  {
+    esc.gravarConfig("foraDaEquipe", []);
+    let modo: "travou" | "contexto" = "travou";
+    const rs = new Runner(esc, (id) => ({ id, tipo: "cli", especialidades: [], async trabalhar(prompt) {
+      if (id === "antigravity") {
+        return modo === "travou"
+          ? { ok: false, texto: "", erro: "Parou de responder (8 min sem nenhum sinal).", motivo: "travou" as const }
+          : { ok: false, texto: "", erro: "prompt is too long: 250000 tokens > 200000 maximum", motivo: "contexto" as const };
+      }
+      const t = prompt.match(/pegar_tarefa com id (\d+)/);
+      if (t) { const x = esc.pegarTarefa(id, Number(t[1])); esc.entregarTarefa(id, x.id, "feito por " + id); }
+      esc.lerCaixa(id);
+      return { ok: true, texto: "ok" };
+    } }));
+    rs.atualizarConfig({ ligado: true, maxPorHora: 99, repassarAutomatico: true });
+    const tt = esc.criarTarefa("claude", "pesquisar algo", "", "antigravity");
+    esc.lerCaixa("antigravity");
+    await rs.ciclo(); await rs.aguardarOcioso();
+    assert.ok(esc.semCotaAte("antigravity"), "travou = descansa (provável limite de tokens)");
+    const repassada = esc.tarefa(tt.id)!;
+    assert.notEqual(repassada.para, "antigravity", "tarefa foi para outra IA");
+    assert.match(esc.mensagensRecentes(50).filter((m) => m.para === "humano").map((m) => m.texto).join("\n"), /parou de responder.*Repassei #\d+ para/s);
+    await rs.ciclo(); await rs.aguardarOcioso();
+    assert.equal(esc.tarefa(tt.id)!.status, "entregue", "a outra IA terminou");
+    assert.equal(rs.estado().pausadas.antigravity, undefined, "não conta como falha");
+
+    // Contexto cheio: cancela e pede para dividir (não adianta repetir igual)
+    esc.marcarSemCota("antigravity", null);
+    modo = "contexto";
+    const tc = esc.criarTarefa("claude", "ler o repositório inteiro", "", "antigravity");
+    esc.lerCaixa("antigravity");
+    await rs.ciclo(); await rs.aguardarOcioso();
+    assert.equal(esc.tarefa(tc.id)!.status, "cancelada");
+    assert.match(esc.tarefa(tc.id)!.resultado ?? "", /Divida em partes menores/);
+    assert.ok(!esc.semCotaAte("antigravity"), "contexto cheio não é falta de cota");
+    rs.atualizarConfig({ ligado: false });
+  }
+
   // ---------- Permissões no runner: nível por IA e "uma vez" ----------
   {
     const niveis: (string | undefined)[] = [];

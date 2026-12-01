@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import type { Escritorio, Tarefa } from "./db.js";
-import { localizar } from "./equipe/detectar.js";
+import { equipeAtiva, localizar } from "./equipe/detectar.js";
 import { criarFuncionario } from "./equipe/apis.js";
 import { esperaDoErro } from "./cota.js";
 import { dispararVencidos } from "./agenda.js";
@@ -23,6 +23,10 @@ export interface ConfigRunner {
   /** Tentativas antes de desistir de uma tarefa e avisar você. */
   maxTentativas: number;
   timeoutMin: number;
+  /** Minutos sem nenhum sinal da IA para considerar que ela travou (provável limite de tokens). */
+  inatividadeMin: number;
+  /** Repassar sozinho as tarefas de uma IA que ficou sem cota ou travou para outra IA livre. */
+  repassarAutomatico: boolean;
   /** Minutos de pausa depois de 3 falhas seguidas da mesma IA. */
   pausaAposFalhasMin: number;
 }
@@ -35,6 +39,8 @@ export const CONFIG_PADRAO: ConfigRunner = {
   maxPorHora: 20,
   maxTentativas: 2,
   timeoutMin: 20,
+  inatividadeMin: 8,
+  repassarAutomatico: true,
   pausaAposFalhasMin: 10,
 };
 
@@ -201,6 +207,30 @@ export class Runner {
     return null;
   }
 
+  /**
+   * Repassa as tarefas pendentes de uma IA para outras livres: com cota, sem pausa, sem trabalho em andamento,
+   * preferindo quem tem menos coisa na fila. A coordenadora nunca é tirada do papel dela.
+   */
+  private repassarTarefas(de: string, porque: string): { tarefa: number; para: string }[] {
+    const fora = this.escritorio.lerConfig<string[]>("foraDaEquipe", []);
+    const candidatas = equipeAtiva(fora).filter(
+      (a) => a !== de && !this.escritorio.semCotaAte(a) && (this.falhas.get(a)?.pausadaAte ?? 0) <= Date.now(),
+    );
+    const feitas: { tarefa: number; para: string }[] = [];
+    for (const t of this.escritorio.tarefasPendentesDe(de)) {
+      // Revisão: qualquer outra IA serve, menos o autor do trabalho revisado.
+      const autor = t.revisa ? this.escritorio.tarefa(t.revisa)?.responsavel : null;
+      const fila = (a: string) => this.escritorio.tarefasAbertasPara(a).length + (this.trabalhando.has(a) ? 1 : 0);
+      const para = candidatas.filter((a) => a !== autor).sort((x, y) => fila(x) - fila(y))[0];
+      if (!para) continue;
+      try {
+        this.escritorio.reatribuirTarefa(t.id, para, `${de} ${porque}`);
+        feitas.push({ tarefa: t.id, para });
+      } catch { /* mudou de estado no meio do caminho */ }
+    }
+    return feitas;
+  }
+
   /** Pasta para ler a caixa: a cópia final do projeto em fechamento, ou a pasta do chat da mensagem mais recente. */
   private pastaDaCaixa(id: string): string {
     const conversa = this.escritorio.conversaDaProximaMensagem(id);
@@ -248,6 +278,7 @@ export class Runner {
         ferramentas: this.escritorio.sempreDe(id),
         cwd: trabalho.pasta,
         timeoutMs: cfg.timeoutMin * 60_000,
+        inatividadeMs: cfg.inatividadeMin * 60_000,
         aoProgredir: progredir,
       });
       // Modelo recusado pelo plano: aprende (marca indisponível) e tenta o próximo modelo liberado.
@@ -275,6 +306,7 @@ export class Runner {
           ferramentas: this.escritorio.sempreDe(id),
           cwd: trabalho.pasta,
           timeoutMs: cfg.timeoutMin * 60_000,
+          inatividadeMs: cfg.inatividadeMin * 60_000,
           aoProgredir: progredir,
         });
       }
@@ -288,15 +320,35 @@ export class Runner {
     else this.escritorio.registrarUso(id, 0); // conta a execução mesmo sem tokens informados
     if (r.cota) this.escritorio.atualizarCota(id, r.cota.percentual, r.cota.renovaEm);
     const erroCurto = (r.erro ?? "").split("\n").slice(0, 3).join(" ").slice(0, 300);
-    if (!r.ok && r.semCota) {
-      // Limite do plano: não é falha da IA. Espera renovar e avisa; a coordenadora redistribui.
-      const ate = esperaDoErro(r.erro ?? "");
+    if (!r.ok && (r.semCota || r.motivo === "travou")) {
+      // Limite do plano (ou parou de responder, que quase sempre é isso): não é falha da IA.
+      // Ela espera renovar e as tarefas dela vão para outra IA livre, sem ninguém precisar mandar.
+      const travou = r.motivo === "travou" && !r.semCota;
+      const ate = travou ? Date.now() + 15 * 60_000 : esperaDoErro(r.erro ?? "");
       this.escritorio.marcarSemCota(id, ate);
       const hora = new Date(ate).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-      this.escritorio.registrarEvento(id, "limite", `${id} atingiu o limite do plano; volta por volta das ${hora}.`);
-      this.escritorio.enviarMensagem("escritorio", "humano", `⏳ ${id} atingiu o limite de uso do plano e volta por volta das ${hora}. As tarefas dela esperam (ou a coordenadora repassa).`);
-      if (id !== this.config.coordenadora) {
-        this.escritorio.enviarMensagem("escritorio", this.config.coordenadora, `${id} está sem cota até ${hora}. Se tiver tarefa urgente dela, repasse para outra IA (criar_tarefa).`);
+      const porque = travou ? "parou de responder (provável limite de tokens)" : "atingiu o limite de uso do plano";
+      this.escritorio.registrarEvento(id, "limite", `${id} ${porque}; volta por volta das ${hora}.`);
+      const repassadas = cfg.repassarAutomatico ? this.repassarTarefas(id, porque) : [];
+      this.escritorio.enviarMensagem(
+        "escritorio",
+        "humano",
+        `⏳ ${id} ${porque} e volta por volta das ${hora}.` +
+          (repassadas.length ? ` Repassei ${repassadas.map((x) => `#${x.tarefa} para ${x.para}`).join(", ")}.` : " As tarefas dela esperam (ninguém livre para repassar)."),
+      );
+      if (id !== this.config.coordenadora && !repassadas.length) {
+        this.escritorio.enviarMensagem("escritorio", this.config.coordenadora, `${id} ${porque} até ${hora} e não achei outra IA livre para as tarefas dela. Decida se espera ou divide de outro jeito.`);
+      }
+      return;
+    }
+    if (!r.ok && r.motivo === "contexto") {
+      // A conversa/arquivos não couberam no modelo: avisa quem pediu para dividir em partes menores.
+      const t = trabalho.tarefa;
+      const quem = t?.criada_por && t.criada_por !== "escritorio" ? t.criada_por : this.config.coordenadora;
+      this.escritorio.registrarEvento(id, "limite", `${id}: o pedido ficou grande demais para o modelo (contexto cheio).`);
+      if (t) {
+        this.escritorio.cancelarTarefa(t.id, `Grande demais para ${id} (contexto do modelo estourou). Divida em partes menores.`);
+        if (quem !== id) this.escritorio.enviarMensagem("escritorio", quem, `A tarefa #${t.id} ficou grande demais para ${id} (o contexto do modelo estourou). Divida em partes menores ou mande para uma IA com mais contexto.`);
       }
       return;
     }

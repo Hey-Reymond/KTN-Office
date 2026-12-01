@@ -220,6 +220,11 @@ Aba **Agenda** no painel da direita, ou peça no chat ("todo dia às 9h resuma o
 todo dia, dias da semana, a cada X minutos (mínimo 15) ou uma vez. Na hora, o pedido entra no chat
 e a coordenadora trata como se fosse você pedindo. Só roda com o Office aberto e o expediente ligado.
 
+### Quando uma IA trava ou fica sem cota
+- **Sem cota** (limite do plano) ou **parou de responder** por alguns minutos (quase sempre é limite de tokens): a IA descansa e **as tarefas dela vão sozinhas para outra IA livre**, que continua na mesma pasta. Você recebe um aviso dizendo para quem foi.
+- **Contexto cheio** (pedido ou arquivos grandes demais para o modelo): a tarefa é cancelada e quem pediu recebe o aviso para dividir em partes menores.
+- Em Configurações → Expediente dá para mudar quantos minutos sem sinal contam como travada (padrão 8) e desligar o repasse automático.
+
 ### Notificações
 - **No PC:** em Configurações → Expediente, ligue "Avisar nesta tela". Respostas, projetos concluídos e pedidos de permissão viram notificação do sistema quando você está em outra janela. A aba mostra `(N)` quando há permissão esperando.
 - **No celular:** instale o app **ntfy**, assine um tópico difícil de adivinhar e coloque o mesmo tópico no Office. Pedidos de permissão chegam com prioridade alta.

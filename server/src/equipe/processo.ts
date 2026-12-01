@@ -7,6 +7,8 @@ export interface SaidaProcesso {
   stderr: string;
   estourouTempo: boolean;
   cancelado?: boolean;
+  /** Ficou calado (sem nenhuma saída) mais que inatividadeMs e foi encerrado. */
+  travou?: boolean;
 }
 
 /** Encerra o processo e todos os filhos (Windows usa taskkill /T; Linux/macOS mata o grupo de processos). */
@@ -44,6 +46,8 @@ export function rodar(
   args: string[],
   opcoes: {
     timeoutMs?: number;
+    /** Encerra se o programa ficar este tempo sem escrever nada (travado / sem resposta da IA). */
+    inatividadeMs?: number;
     cwd?: string;
     aoReceber?: (trecho: string) => void;
     entrada?: string;
@@ -86,11 +90,25 @@ export function rodar(
           encerrarArvore(filho, grupoProprio);
         }, opcoes.timeoutMs)
       : undefined;
+    let travou = false;
+    let calado: ReturnType<typeof setTimeout> | undefined;
+    const vigiar = () => {
+      if (!opcoes.inatividadeMs) return;
+      if (calado) clearTimeout(calado);
+      calado = setTimeout(() => {
+        travou = true;
+        estourouTempo = true;
+        encerrarArvore(filho, grupoProprio);
+      }, opcoes.inatividadeMs);
+    };
+    vigiar();
     filho.stdout?.on("data", (d: Buffer) => {
+      vigiar();
       stdout += d;
       opcoes.aoReceber?.(String(d));
     });
     filho.stderr?.on("data", (d: Buffer) => {
+      vigiar();
       stderr += d;
       opcoes.aoReceber?.(String(d));
     });
@@ -99,8 +117,9 @@ export function rodar(
     });
     filho.on("close", (codigo: number | null) => {
       if (timer) clearTimeout(timer);
+      if (calado) clearTimeout(calado);
       opcoes.signal?.removeEventListener("abort", aoCancelar);
-      resolve({ codigo, stdout, stderr, estourouTempo, ...(cancelado ? { cancelado: true } : {}) });
+      resolve({ codigo, stdout, stderr, estourouTempo, ...(cancelado ? { cancelado: true } : {}), ...(travou ? { travou: true } : {}) });
     });
   });
 }

@@ -1,4 +1,4 @@
-import { ERRO_COTA, lerCotaDaSaida, type LeituraCota } from "../cota.js";
+import { diagnosticarParada, lerCotaDaSaida, type LeituraCota } from "../cota.js";
 import { localizar } from "./detectar.js";
 import { rodar } from "./processo.js";
 import { resolverModelo, type ConfigCli } from "./registro.js";
@@ -14,6 +14,8 @@ export interface OpcoesTrabalho {
   /** Pasta onde a IA trabalha (arquivos do projeto). */
   cwd?: string;
   timeoutMs?: number;
+  /** Encerra se a IA ficar este tempo sem dar sinal nenhum. */
+  inatividadeMs?: number;
 }
 
 export interface ResultadoTrabalho {
@@ -25,6 +27,8 @@ export interface ResultadoTrabalho {
   cota?: LeituraCota;
   /** Bateu no limite de uso do plano. */
   semCota?: boolean;
+  /** Por que parou: cota (limite do plano), contexto (conversa grande demais), travou (sem resposta), outro. */
+  motivo?: "cota" | "contexto" | "travou" | "outro";
   erro?: string;
 }
 
@@ -190,6 +194,7 @@ export class CliAgent implements Funcionario {
     const r = await rodar(caminho, this.montarArgs(prompt, opcoes.modelo, opcoes), {
       cwd: opcoes.cwd,
       timeoutMs: opcoes.timeoutMs ?? 30 * 60_000,
+      inatividadeMs: opcoes.inatividadeMs,
       aoReceber: opcoes.aoProgredir
         ? (trecho) => {
             const linhas = (resto + trecho).split("\n");
@@ -201,11 +206,18 @@ export class CliAgent implements Funcionario {
           }
         : undefined,
     });
-    if (r.estourouTempo) return { ok: false, texto: r.stdout, erro: "Tempo esgotado." };
     const cota = lerCotaDaSaida(r.stdout);
+    if (r.travou) {
+      const min = Math.round((opcoes.inatividadeMs ?? 0) / 60_000);
+      const erro = `Parou de responder (${min} min sem nenhum sinal). ${r.stderr.trim().split("\n").slice(-2).join(" ")}`.trim();
+      const d = diagnosticarParada(erro + " " + r.stdout.slice(-2000), cota);
+      return { ok: false, texto: r.stdout, erro, cota, motivo: d === "outro" ? "travou" : d, semCota: d === "cota" };
+    }
+    if (r.estourouTempo) return { ok: false, texto: r.stdout, erro: "Tempo esgotado.", motivo: "outro" };
     if (r.codigo !== 0) {
       const erro = explicarErro(r.stderr, r.stdout, r.codigo);
-      return { ok: false, texto: r.stdout, erro, cota, semCota: ERRO_COTA.test(erro) || ERRO_COTA.test(r.stderr) };
+      const d = diagnosticarParada(`${erro}\n${r.stderr}\n${r.stdout.slice(-3000)}`, cota);
+      return { ok: false, texto: r.stdout, erro, cota, motivo: d, semCota: d === "cota" };
     }
 
     const lido =

@@ -297,6 +297,9 @@
     .modelo { grid-template-columns: 22px 1fr; } .modelo .desc, .modelo .selo { grid-column: 2; }
   }
 [hidden] { display: none !important; }
+.grupoEquipe { margin: 22px 0 2px; font-size: 14px; }
+.grupoEquipe:first-child { margin-top: 4px; }
+.subGrupo { margin: 0 0 10px; color: var(--fraco); font-size: 12.5px; }
 .escolhaTema { display: flex; gap: 10px; flex-wrap: wrap; }
 .escolhaTema label { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--linha-forte); border-radius: 10px; cursor: pointer; background: var(--superficie); }
 .escolhaTema label:has(input:checked) { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento); }
@@ -479,6 +482,15 @@
         <div class="campo">
           <label><input type="checkbox" id="revisaoCruzada"> Revisão cruzada</label>
           <small>Quando uma IA entrega uma parte de projeto, outra IA revisa (e corrige o que for pequeno) antes do merge. Gasta um pouco mais de cota, mas pega bugs.</small>
+        </div>
+        <div class="campo">
+          <label><input type="checkbox" id="repassarAuto"> Repassar tarefas quando uma IA ficar sem cota ou travar</label>
+          <small>Se uma IA bate no limite do plano ou para de responder, as tarefas dela vão sozinhas para outra IA livre, que continua na mesma pasta.</small>
+        </div>
+        <div class="campo">
+          <label for="inatividade">Considerar travada depois de (minutos sem sinal)</label>
+          <input id="inatividade" type="number" min="2" max="60" style="max-width:110px">
+          <small>Quase sempre é limite de tokens. Ela descansa 15 min e volta sozinha.</small>
         </div>
         <button class="btn primario" id="btnSalvarCfg">Salvar expediente</button>
         <h3 style="margin-top:26px">Notificações</h3>
@@ -841,7 +853,7 @@ function renderConfig() {
   desenharReceitas();
   const planos = e.planosInstalacao || {};
   // Equipe e modelos
-  const cardsEquipe = e.equipe.map((d) => {
+  const cardDe = (d) => {
     const cat = e.modelos.find((c) => c.cli === d.id);
     const st = e.status.find((s) => s.agente === d.id);
     const inst = e.instalacoes?.[d.id];
@@ -887,7 +899,7 @@ function renderConfig() {
     const dicaPrereq = !d.instalado && !inst && plano && !plano.possivel ? `<div class="linhaPerm" style="color:var(--alerta)">${esc(plano.descricao)}</div>` : "";
     const prog = desenharProgressoInst(d.id);
     return `<div class="membroCfg"><div class="cab">${avatar(d.id)}<span class="nome">${esc(d.nome)}</span><span class="selos">${selos}</span><span class="direita">${direita}</span></div>${dicaPrereq}${prog}${aviso}${perm}${modelos}</div>`;
-  }).join("");
+  };
 
   // GitHub CLI (gh) também aparece aqui pra ficar fácil instalar todos os CLIs sem abrir terminal.
   const gh = e.github || {};
@@ -912,7 +924,14 @@ function renderConfig() {
     ${!gh.instalado && !instGh && planoGh && !planoGh.possivel ? `<div class="linhaPerm" style="color:var(--alerta)">${esc(planoGh.descricao)}</div>` : ""}
     ${desenharProgressoInst("gh")}${gh.instalado && !gh.disponivel ? desenharLoginGh(gh.login) : ""}</div>`;
 
-  $("#equipe").innerHTML = cardsEquipe + cardGhEquipe;
+  // Separado por tipo: IAs que são programas (CLI), IAs por chave de API, e ferramentas (gh).
+  const grupo = (titulo, sub, cards) => cards ? `<h4 class="grupoEquipe">${titulo}</h4><p class="subGrupo">${sub}</p>${cards}` : "";
+  const cli = e.equipe.filter((d) => !d.api).map(cardDe).join("");
+  const apis = e.equipe.filter((d) => d.api).map(cardDe).join("");
+  $("#equipe").innerHTML =
+    grupo("IAs por CLI", "Programas instalados no PC que usam a sua assinatura (Claude, ChatGPT, Gemini, Copilot…).", cli) +
+    grupo("IAs por API", "Usam chave de API ou modelo local. Funcionam sem instalar nada (bom para PC da escola).", apis || `<div class="vazio" style="padding:10px 0">Nenhuma ainda. Adicione abaixo em <b>Adicionar IA por API</b>.</div>`) +
+    grupo("Ferramentas", "Não são IAs: dão acesso a algo para todas as IAs da equipe.", cardGhEquipe);
   const t = e.teste;
   $("#progressoTeste").textContent = t
     ? t.rodando ? `Testando ${t.atual || ""} (${t.feitos} de ${t.total})…` : `Último teste: ${t.resultados.filter((r) => r.ok).length} de ${t.total} modelos responderam.`
@@ -959,7 +978,7 @@ function renderConfig() {
   $("#coordenadora").innerHTML = e.equipe.filter((d) => d.instalado).map((d) => `<option value="${esc(d.id)}" ${d.id === e.runner.coordenadora ? "selected" : ""}>${esc(nome(d.id))}</option>`).join("");
   $("#notifNavegador").checked = notifPref && "Notification" in window && Notification.permission === "granted";
   $("#ntfyTopico").value = e.notificacoes?.ntfyTopico || "";
-  $("#pasta").value = e.runner.pastaTrabalho; $("#maxHora").value = e.runner.maxPorHora; $("#revisaoCruzada").checked = e.revisaoCruzada !== false;
+  $("#pasta").value = e.runner.pastaTrabalho; $("#maxHora").value = e.runner.maxPorHora; $("#revisaoCruzada").checked = e.revisaoCruzada !== false; $("#repassarAuto").checked = e.runner.repassarAutomatico !== false; $("#inatividade").value = e.runner.inatividadeMin ?? 8;
 
   // Quadro
   $("#tarefas").innerHTML = e.tarefas.length ? e.tarefas.map((t) => { const [s, c] = STATUS_TAREFA[t.status]; return `<div class="linhaLista">
@@ -1333,7 +1352,7 @@ $("#btnNtfyTeste").addEventListener("click", async () => {
   try { await api("notificacoes/testar", {}); avisar("Enviado. Chegou no celular?"); } catch (e) { avisar(e.message); }
 });
 $("#ntfyTopico").addEventListener("focus", () => (editandoCfg = true));
-for (const id of ["#pasta", "#maxHora", "#coordenadora", "#revisaoCruzada"]) {
+for (const id of ["#pasta", "#maxHora", "#coordenadora", "#revisaoCruzada", "#repassarAuto", "#inatividade"]) {
   $(id).addEventListener("focus", () => (editandoCfg = true));
 }
 $("#equipe").addEventListener("change", async (ev) => {
@@ -1392,7 +1411,7 @@ $("#equipe").addEventListener("click", async (ev) => {
 });
 $("#btnSalvarCfg").addEventListener("click", async () => {
   try {
-    await api("runner", { pastaTrabalho: $("#pasta").value, maxPorHora: $("#maxHora").value, coordenadora: $("#coordenadora").value, revisaoCruzada: $("#revisaoCruzada").checked });
+    await api("runner", { pastaTrabalho: $("#pasta").value, maxPorHora: $("#maxHora").value, coordenadora: $("#coordenadora").value, revisaoCruzada: $("#revisaoCruzada").checked, repassarAutomatico: $("#repassarAuto").checked, inatividadeMin: $("#inatividade").value });
     avisar("Expediente salvo.");
   } catch (e) { avisar(e.message); }
   editandoCfg = false; atualizar();
