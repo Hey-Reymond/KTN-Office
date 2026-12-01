@@ -372,6 +372,11 @@ try {
     esc.enviarMensagem("humano", "antigravity", "oi de novo");
     await rcoord.ciclo(); await rcoord.aguardarOcioso();
     assert.equal(usados[1], undefined, "modelo que a IA não tem: usa o padrão");
+    rcoord.atualizarConfig({ modeloCoordenadora: "neon" });
+    const tc = esc.criarTarefa("humano", "parte da coordenadora", "", "antigravity", "carbon");
+    await rcoord.ciclo(); await rcoord.aguardarOcioso();
+    assert.equal(usados[2], "neon", "parte da coordenadora roda no modelo fixo dela, não no que a tarefa pediu");
+    esc.cancelarTarefa(tc.id, "teste");
     rcoord.atualizarConfig({ ligado: false, coordenadora: "claude", modeloCoordenadora: "" });
     esc.gravarConfig("foraDaEquipe", []);
   }

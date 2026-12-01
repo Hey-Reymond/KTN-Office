@@ -154,10 +154,16 @@ export class Runner {
     }
   }
 
+  private modeloFixoCoordenadora(id: string, cli: ConfigCli): string | undefined {
+    const m = this.config.modeloCoordenadora;
+    return id === this.config.coordenadora && m && modeloDisponivel(cli, m) ? m : undefined;
+  }
+
   private proximoTrabalho(id: string, cli: ConfigCli): { prompt: string; modelo?: string; tarefa?: Tarefa; oque: string; pasta: string } | null {
     const tarefa = this.escritorio.tarefasAbertasPara(id)[0];
     if (tarefa) {
-      const modelo = tarefa.modelo && modeloDisponivel(cli, tarefa.modelo) ? tarefa.modelo : undefined;
+      // A coordenadora tem modelo fixo (escolhido pelo humano); as outras usam o que a coordenadora pediu.
+      const modelo = this.modeloFixoCoordenadora(id, cli) ?? (tarefa.modelo && modeloDisponivel(cli, tarefa.modelo) ? tarefa.modelo : undefined);
       return {
         tarefa,
         modelo,
@@ -189,7 +195,7 @@ export class Runner {
       return {
         oque: "caixa de entrada",
         pasta: this.pastaDaCaixa(id),
-        modelo: id === this.config.coordenadora && this.config.modeloCoordenadora && modeloDisponivel(cli, this.config.modeloCoordenadora) ? this.config.modeloCoordenadora : undefined,
+        modelo: this.modeloFixoCoordenadora(id, cli),
         prompt: [
           `Você é "${id}" no KTN Office. Use as ferramentas do servidor MCP "office".`,
           `Leia sua caixa (ler_caixa) e dê continuidade:`,
@@ -197,8 +203,9 @@ export class Runner {
             ? [
                 `- Você é a COORDENADORA. Pedido do humano que dá pra dividir: criar_projeto, depois distribuir_projeto com`,
                 `  uma parte para CADA IA da equipe (inclusive você), cada uma na parte em que é melhor, com o modelo certo.`,
-                `  Escolha o modelo de cada parte pelo tamanho DESTA pergunta: no mesmo chat, uma pergunta difícil pede modelo forte e a`,
-                `  seguinte, simples, pede um barato. Não repita o modelo do pedido anterior só porque foi usado antes.`,
+                `  Seu modelo é fixo (o humano escolheu). Você escolhe o modelo das OUTRAS IAs a cada pergunta, pelo tamanho DESTA`,
+                `  pergunta: no mesmo chat, uma difícil pede modelo forte e a seguinte, simples, um barato (veja modelos_equipe).`,
+                `  Não repita o modelo do pedido anterior só porque foi usado antes.`,
                 `  Pergunta simples: responda direto ao humano, sem projeto.`,
                 `- Aviso de que todas as partes de um projeto terminaram: status_projeto, junte tudo com a sua parte (merge),`,
                 `  revise a qualidade e finalize com concluir_projeto (o resultado vai para o humano).`,
