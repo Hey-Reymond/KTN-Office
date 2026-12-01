@@ -1,10 +1,14 @@
 name: Release
 
-# Crie uma tag de versão (ex.: git tag v0.3.0 && git push origin v0.3.0)
-# e esta automação compila o app e publica os instaladores na página de Releases.
+# Duas formas de publicar uma versão nova na página de Releases:
+#  1. Mudar "version" em desktop/package.json e enviar para a main: se a tag vX.Y.Z ainda não existe,
+#     esta automação compila, cria a tag e publica sozinha.
+#  2. Ou criar a tag na mão: git tag v0.4.0 && git push origin v0.4.0
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    paths: ["desktop/package.json", ".github/workflows/release.yml"]
   # Mudou o app de desktop? Compila (sem publicar) para conferir que o instalador continua saindo.
   pull_request:
     paths: ["desktop/**", ".github/workflows/release.yml"]
@@ -14,8 +18,32 @@ permissions:
   contents: write
 
 jobs:
+  versao:
+    name: Versão a publicar
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      publicar: ${{ steps.v.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"; echo "publicar=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          TAG="v$(node -p "require('./desktop/package.json').version")"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && ! git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            echo "publicar=true" >> "$GITHUB_OUTPUT"; echo "Versão nova: $TAG"
+          else
+            echo "publicar=false" >> "$GITHUB_OUTPUT"; echo "$TAG já existe (ou não é push): só compila"
+          fi
+
   compilar:
     name: Compilar (${{ matrix.nome }})
+    needs: versao
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -71,8 +99,8 @@ jobs:
 
   publicar:
     name: Publicar na página de Releases
-    needs: compilar
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [versao, compilar]
+    if: needs.versao.outputs.publicar == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -83,6 +111,9 @@ jobs:
         run: cd arquivos && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.versao.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: KTN Office ${{ needs.versao.outputs.tag }}
           files: arquivos/*
           generate_release_notes: true
           body: |
