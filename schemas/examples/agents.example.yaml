@@ -1,0 +1,40 @@
+versao: 1
+supervisor:
+  ia: claude
+  modelo: opus
+  canal:
+    conversa: cli
+    segundoPlano: api
+  tambemExecuta: true
+estagiarios:
+  codex:
+    canal:
+      pedido: cli
+      rotina: api
+    forte: [codigo-web, revisao]
+    conectado: true
+maxFrentes: 4
+revisaoCruzadaObrigatoria: true
+niveis:
+  claude: { basico: haiku, economico: sonnet, padrao: opus, dificil: fable }
+  codex:  { basico: luna,  economico: terra,  padrao: sol,  dificil: astra }
+regras:
+  simples: basico
+  normal: padrao
+  dificil: dificil
+  podeDelegarParaClaude: [basico, economico]
+perfis:
+  orquestrador:
+    modelo: { cli: claude, modelo: opus }
+    pode: ["office.*"]
+  infra:
+    pode: ["api.cloudflare.*", "api.github.*", "browser_sandbox.*"]
+  secretario:
+    pode: ["api.gmail.ler", "api.gmail.rotular", "api.gmail.rascunho", "api.gmail.enviar"]
+    caixas: ["contato@", "suporte@"]
+  pesquisador:
+    pode: ["browser_sandbox.*"]
+    semAcessoA: ["api.*", "browser_real.*"]
+  operador:
+    pode: ["browser_real.*"]
+    dominios: ["example.com"]

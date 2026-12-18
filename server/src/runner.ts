@@ -116,6 +116,35 @@ export class Runner {
     return { canceladas: canceladas.length, interrompidas };
   }
 
+  /**
+   * Botão "Parar tudo" (kill switch): interrompe imediatamente TODAS as IAs em execução
+   * e cancela todas as tarefas abertas/em andamento e projetos pendentes.
+   */
+  pararTudo(motivo = "Parar tudo acionado pelo humano."): { tarefasCanceladas: number; interrompidas: string[] } {
+    const interrompidas: string[] = [];
+    for (const [ia, p] of this.paradas) {
+      p.ctrl.abort();
+      interrompidas.push(ia);
+    }
+    const abertas = [
+      ...this.escritorio.listarTarefas({ status: "aberta" }),
+      ...this.escritorio.listarTarefas({ status: "em_andamento" }),
+    ];
+    for (const t of abertas) {
+      try {
+        this.escritorio.cancelarTarefa(t.id, motivo);
+      } catch {
+        // já encerrada
+      }
+    }
+    this.escritorio.registrarEvento(
+      "humano",
+      "parado",
+      `PARAR TUDO: ${abertas.length} tarefa(s) cancelada(s); ${interrompidas.length} execução(ões) interrompida(s).`,
+    );
+    return { tarefasCanceladas: abertas.length, interrompidas };
+  }
+
   estado() {
     const agora = Date.now();
     return {

@@ -1,0 +1,22 @@
+versao: 1
+emails:
+  - endereco: contato@empresa.exemplo.com
+    serve_para: primeiro contato e orçamentos
+    responder_com_ele: [contato, comercial]
+  - endereco: suporte@empresa.exemplo.com
+    serve_para: dúvidas técnicas de clientes
+telefones:
+  - numero: "+55 00 00000-0000"
+    tipo: whatsapp-business
+    serve_para: atendimento
+    canal_do_jarvis: nao
+contas:
+  - servico: github
+    usuario: "@empresa-exemplo"
+    serve_para: repositórios de código
+    conector: github
+  - servico: painel-exemplo
+    usuario: "@exemplo"
+    serve_para: gestão interna
+    login: secret://painel-exemplo
+    quem_usa: [operador]

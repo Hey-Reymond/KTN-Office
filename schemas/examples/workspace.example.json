@@ -1,0 +1,30 @@
+{
+  "$schema": "../workspace.schema.json",
+  "versao": 1,
+  "nome": "meu-workspace",
+  "pastas": {
+    "trabalho": "D:/Workspace/trabalho",
+    "dados": "D:/Workspace/dados",
+    "biblioteca": "D:/Workspace/biblioteca"
+  },
+  "usuario": {
+    "nome": "Pessoa Exemplo",
+    "comoChamar": "Pessoa",
+    "idioma": "pt-BR",
+    "fuso": "America/Sao_Paulo",
+    "tom": "direto e curto",
+    "formato": "tópicos curtos",
+    "horarioBoletim": "08:00",
+    "silencio": { "de": "23:00", "ate": "07:00" }
+  },
+  "conectores": {
+    "github": { "tipo": "cli", "comando": "gh", "camada": 1 },
+    "email": { "tipo": "google-oauth", "conta": "exemplo@exemplo.com", "token": "secret://email-oauth", "camada": 1 }
+  },
+  "caixas": ["contato@", "suporte@"],
+  "sites": [
+    { "nome": "Site Exemplo", "url": "https://example.com" }
+  ],
+  "sandbox": { "motor": "playwright-chromium", "maxAbas": 4, "maxMemoriaMB": 1500, "tempoMaxSeg": 120 },
+  "navegadorReal": { "hub": "http://127.0.0.1:7788" }
+}

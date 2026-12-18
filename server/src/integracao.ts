@@ -6,10 +6,10 @@ import { rodar } from "./equipe/processo.js";
 
 export const PASTA_PADRAO = path.join(os.homedir(), "KTN-Office-trabalho");
 
-/** Pasta em que as IAs trabalham num chat: a do chat, ou a pasta padrão do expediente. */
+/** Pasta em que as IAs trabalham num chat: a do chat, a do runner, a do workspace ou a pasta padrão. */
 export function pastaDoChat(esc: Escritorio, conversaId: number | null | undefined): string {
   const doChat = conversaId ? esc.conversa(conversaId)?.pasta : null;
-  return doChat || esc.lerConfig<{ pastaTrabalho?: string }>("runner", {}).pastaTrabalho || PASTA_PADRAO;
+  return doChat || esc.lerConfig<{ pastaTrabalho?: string }>("runner", {}).pastaTrabalho || process.env.KTN_TRABALHO || PASTA_PADRAO;
 }
 
 /** Onde cada execução roda: na cópia da tarefa, na cópia final (merge) ou na pasta do chat. */

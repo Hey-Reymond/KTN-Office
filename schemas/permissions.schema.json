@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Hey-Reymond/KTN-Office/main/schemas/permissions.schema.json",
+  "title": "KTN Office Permissions",
+  "type": "object",
+  "required": ["versao", "padrao", "regras"],
+  "properties": {
+    "versao": { "const": 1 },
+    "padrao": { "const": "vermelho" },
+    "regras": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ferramenta", "nivel"],
+        "properties": {
+          "ferramenta": { "type": "string", "minLength": 1 },
+          "nivel": { "enum": ["verde", "amarelo", "vermelho"] },
+          "seEnviar": { "const": "vermelho" }
+        }
+      }
+    },
+    "travas": {
+      "type": "object",
+      "properties": {
+        "vermelhoNuncaSempre": { "const": true },
+        "conteudoExternoBloqueiaAutoAprovacao": { "const": true },
+        "dominiosProtegidos": {
+          "oneOf": [
+            { "const": "lista-padrao-do-bridge" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        }
+      }
+    }
+  }
+}

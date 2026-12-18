@@ -1,0 +1,22 @@
+{
+  "$schema": "../permissions.schema.json",
+  "versao": 1,
+  "padrao": "vermelho",
+  "regras": [
+    { "ferramenta": "browser_sandbox.*", "nivel": "verde" },
+    { "ferramenta": "api.*.ler*", "nivel": "verde" },
+    { "ferramenta": "browser_real.ler_pagina", "nivel": "verde" },
+    { "ferramenta": "api.gmail.rascunho", "nivel": "amarelo" },
+    { "ferramenta": "api.github.abrir_pr", "nivel": "amarelo" },
+    { "ferramenta": "browser_real.digitar", "nivel": "amarelo", "seEnviar": "vermelho" },
+    { "ferramenta": "api.gmail.enviar", "nivel": "vermelho" },
+    { "ferramenta": "api.cloudflare.dns_*", "nivel": "vermelho" },
+    { "ferramenta": "api.cloudflare.deploy*", "nivel": "vermelho" },
+    { "ferramenta": "browser_real.clicar", "nivel": "vermelho" }
+  ],
+  "travas": {
+    "vermelhoNuncaSempre": true,
+    "conteudoExternoBloqueiaAutoAprovacao": true,
+    "dominiosProtegidos": "lista-padrao-do-bridge"
+  }
+}
