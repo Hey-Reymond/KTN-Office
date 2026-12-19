@@ -22,6 +22,18 @@ import { chaveDe, listarModelosApi, PROVEDORES, salvarChave } from "./equipe/api
 import { enviarNtfy, type ConfigNotificacoes } from "./notificar.js";
 import { existsSync, statSync } from "node:fs";
 import { apagarMemoria, arquivoMemoria, escreverMemoria, lerMemoria } from "./memoria.js";
+import {
+  apagarHistoricoConversa,
+  arquivarArquivoNaConversa,
+  atualizarMetaConversaHistorico,
+  definirPastaHistorico,
+  lerArquivoDaConversa,
+  listarArquivosDaConversa,
+  pastaHistorico,
+  sincronizarMemoriaNoHistorico,
+  sincronizarTodoHistorico,
+  statusHistorico,
+} from "./historico.js";
 
 const PUBLICO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public");
 
@@ -109,7 +121,12 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
         status: escritorio.statusEquipe(),
         tarefas: escritorio.listarTarefas().slice(-60).reverse(),
         mensagens: escritorio.mensagensRecentes(400),
-        conversas: escritorio.listarConversas().map((c) => ({ ...c, pastaEfetiva: pastaDoChat(escritorio, c.id) })),
+        conversas: escritorio.listarConversasComResumo().map((c) => ({
+          ...c,
+          pastaEfetiva: pastaDoChat(escritorio, c.id),
+          totalArquivos: listarArquivosDaConversa(escritorio, c.id).length,
+        })),
+        historico: { pasta: pastaHistorico(escritorio) },
         eventos: escritorio.eventosRecentes(60),
         modelos: catalogoComEstado(),
         teste,
@@ -342,6 +359,9 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
         if (fora.length) throw new Error(`Não estão na equipe: ${fora.join(", ")}.`);
       }
       const salvos = await salvarAnexos(pastaDoChat(escritorio, conversa), anexos, pastaAnexos(escritorio, conversa));
+      for (const s of salvos) {
+        arquivarArquivoNaConversa(escritorio, conversa, s.caminho, "anexos");
+      }
       const completo = texto + textoAnexos(salvos);
       const msg = escritorio.enviarMensagem("humano", para, completo, null, conversa, equipeEscolhida, equipeEscolhida ? modo : null);
       if (equipeEscolhida && modo === "comparar") {
@@ -404,7 +424,11 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
   api.post(
     "/conversa/renomear",
     protegido,
-    tentar((req) => escritorio.renomearConversa(Number(req.body?.id), String(req.body?.titulo ?? ""))),
+    tentar((req) => {
+      const id = Number(req.body?.id);
+      escritorio.renomearConversa(id, String(req.body?.titulo ?? ""));
+      atualizarMetaConversaHistorico(escritorio, id);
+    }),
   );
   api.post(
     "/conversa/apagar",
@@ -413,7 +437,99 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
       const id = Number(req.body?.id);
       escritorio.apagarConversa(id);
       apagarMemoria(id);
-      escritorio.registrarEvento(null, "config", `Chat #${id} apagado (mensagens e memória).`);
+      apagarHistoricoConversa(escritorio, id);
+      escritorio.registrarEvento(null, "config", `Chat #${id} apagado (mensagens, memória e histórico).`);
+    }),
+  );
+
+  // ---------- Histórico paginado, busca entre chats e arquivos permanentes (PC e Remoto) ----------
+  api.get(
+    "/conversas",
+    tentar((req) => {
+      const busca = String(req.query.busca ?? "").trim();
+      const termo = busca.toLowerCase();
+      let lista = escritorio.listarConversasComResumo(busca);
+      if (termo) {
+        // Inclui também conversas cuja memória ou arquivos batam com a busca.
+        const jaIncluidas = new Set(lista.map((c) => c.id));
+        const todas = escritorio.listarConversasComResumo("");
+        for (const c of todas) {
+          if (jaIncluidas.has(c.id)) continue;
+          const mem = lerMemoria(c.id).toLowerCase();
+          const arqs = listarArquivosDaConversa(escritorio, c.id);
+          if (mem.includes(termo) || arqs.some((a) => a.nome.toLowerCase().includes(termo))) {
+            lista.push(c);
+          }
+        }
+      }
+      return {
+        pastaHistorico: pastaHistorico(escritorio),
+        conversas: lista.map((c) => ({
+          ...c,
+          pastaEfetiva: pastaDoChat(escritorio, c.id),
+          totalArquivos: listarArquivosDaConversa(escritorio, c.id).length,
+        })),
+      };
+    }),
+  );
+
+  api.get(
+    "/conversa/:id/mensagens",
+    tentar((req) => {
+      const id = Number(req.params.id);
+      const conv = escritorio.conversa(id);
+      if (!conv) throw new Error(`Chat #${id} não existe.`);
+      const antesId = req.query.antes ? Number(req.query.antes) : null;
+      const limite = req.query.limite ? Number(req.query.limite) : 40;
+      const pagina = escritorio.mensagensDaConversaPaginadas(id, { antesId, limite });
+      return {
+        conversa: { ...conv, pastaEfetiva: pastaDoChat(escritorio, conv.id) },
+        ...pagina,
+      };
+    }),
+  );
+
+  api.get(
+    "/conversa/:id/arquivos",
+    tentar((req) => {
+      const id = Number(req.params.id);
+      if (!escritorio.conversa(id)) throw new Error(`Chat #${id} não existe.`);
+      return { arquivos: listarArquivosDaConversa(escritorio, id) };
+    }),
+  );
+
+  api.get("/conversa/:id/arquivo", (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      if (!escritorio.conversa(id)) {
+        res.status(404).json({ erro: `Chat #${id} não existe.` });
+        return;
+      }
+      const nomeRel = String(req.query.nome ?? "");
+      const lido = lerArquivoDaConversa(escritorio, id, nomeRel);
+      res.setHeader("Content-Type", lido.mime);
+      res.setHeader(
+        "Content-Disposition",
+        `${req.query.baixar === "1" ? "attachment" : "inline"}; filename="${lido.nome.replace(/"/g, "_")}"`,
+      );
+      res.send(lido.buffer);
+    } catch (e) {
+      res.status(404).json({ erro: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  api.get("/historico/status", tentar(() => statusHistorico(escritorio)));
+  api.post("/historico/sincronizar", protegido, tentar(() => sincronizarTodoHistorico(escritorio)));
+  api.post(
+    "/historico/pasta",
+    protegido,
+    tentar((req) => {
+      const novaPasta = String(req.body?.pasta ?? "").trim();
+      definirPastaHistorico(escritorio, novaPasta);
+      const sincronizar = req.body?.sincronizar !== false;
+      const status = sincronizar ? sincronizarTodoHistorico(escritorio) : statusHistorico(escritorio);
+      escritorio.registrarEvento(null, "config", `Pasta de histórico alterada para ${status.pasta}.`);
+      return status;
     }),
   );
   api.post(
@@ -467,6 +583,7 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
       const c = escritorio.conversa(id);
       if (!c) throw new Error(`Chat #${id} não existe.`);
       escreverMemoria(id, c.titulo, String(req.body?.texto ?? ""), true);
+      sincronizarMemoriaNoHistorico(escritorio, id);
     }),
   );
 

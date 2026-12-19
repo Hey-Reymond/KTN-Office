@@ -188,11 +188,11 @@ try {
   // API de Perfil e Contas (recusa segredo em Contas!)
   const perfilRes = await reqJson(
     "/api/v1/workspace/usuario",
-    { nome: "Kaua Teste", comoChamar: "Kaua", idioma: "pt-BR", fuso: "America/Sao_Paulo", tom: "direto", formato: "tópicos", horarioBoletim: "08:00" },
+    { nome: "Usuario Teste", comoChamar: "Chefe", idioma: "pt-BR", fuso: "America/Sao_Paulo", tom: "direto", formato: "tópicos", horarioBoletim: "08:00" },
     { "X-KTN": "1" },
   );
   assert.equal(perfilRes.status, 200);
-  assert.equal(perfilRes.body.usuario.comoChamar, "Kaua");
+  assert.equal(perfilRes.body.usuario.comoChamar, "Chefe");
 
   const contaVazada = await reqJson(
     "/api/v1/workspace/contas",

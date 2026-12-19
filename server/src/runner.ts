@@ -8,6 +8,7 @@ import { PASTA_PADRAO, pastaDaTarefa, pastaDoChat, processarIntegracoes } from "
 import { CliAgent, type Funcionario, type ResultadoTrabalho } from "./equipe/funcionario.js";
 import { carregarRegistro, modeloDisponivel, modelosDisponiveis, resolverModelo, salvarDeteccaoModelo, type ConfigCli } from "./equipe/registro.js";
 import { limparBiblioteca, salvarEntregaNaBiblioteca } from "./biblioteca.js";
+import { arquivarArquivoNaConversa } from "./historico.js";
 
 /** Erros que querem dizer "esse modelo não está no seu plano" (não é falha da IA). */
 export const ERRO_MODELO = /model.{0,80}(not supported|not available|does not exist|not found|unavailable|no access)|unknown model|invalid model|modelo .{0,40}(indispon|não (está )?dispon)/i;
@@ -415,7 +416,11 @@ export class Runner {
     // Parte entregue: vira um .md na biblioteca, para qualquer IA (de qualquer chat) reaproveitar.
     const entregue = trabalho.tarefa ? this.escritorio.tarefa(trabalho.tarefa.id) : undefined;
     if (entregue?.status === "entregue" && entregue.resultado) {
-      try { salvarEntregaNaBiblioteca(this.escritorio, entregue, usado); limparBiblioteca(this.escritorio); } catch { /* biblioteca é ajuda, não trava a equipe */ }
+      try {
+        const arqEntrega = salvarEntregaNaBiblioteca(this.escritorio, entregue, usado);
+        arquivarArquivoNaConversa(this.escritorio, entregue.conversa_id, arqEntrega, "entregas");
+        limparBiblioteca(this.escritorio);
+      } catch { /* biblioteca é ajuda, não trava a equipe */ }
     }
     if (r.tokens) this.escritorio.registrarUso(id, r.tokens.entrada + r.tokens.saida);
     else this.escritorio.registrarUso(id, 0); // conta a execução mesmo sem tokens informados

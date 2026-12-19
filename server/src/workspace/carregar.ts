@@ -97,10 +97,13 @@ export function validarCaminhoRaiz(
   pastas: PastasWorkspace,
   caminhoAlvo: string,
   modo: "ler" | "escrever" = "escrever",
-  raizesPermitidas: (keyof PastasWorkspace)[] = ["trabalho", "dados", "biblioteca"],
+  raizesPermitidas: (keyof PastasWorkspace)[] = ["trabalho", "dados", "biblioteca", "historico"],
 ): string {
   const alvo = path.resolve(caminhoAlvo);
-  const raizes = raizesPermitidas.map((k) => path.resolve(pastas[k]));
+  const raizes = raizesPermitidas
+    .map((k) => pastas[k])
+    .filter((v): v is string => !!v)
+    .map((v) => path.resolve(v));
   const dentroDeAlguma = raizes.some((r) => alvo === r || alvo.startsWith(r + path.sep));
   if (!dentroDeAlguma) {
     throw new Error(
@@ -159,7 +162,11 @@ export function resolverPastaPlataforma(caminho: string, subpastaFallback: strin
 
 /** Aplica as pastas do workspace nas variáveis de ambiente padrão do KTN-Office. */
 export function aplicarPastasWorkspaceNoAmbiente(ws: WorkspaceCarregado) {
-  process.env.KTN_DADOS = resolverPastaPlataforma(ws.workspace.pastas.dados, "dados");
+  const dados = resolverPastaPlataforma(ws.workspace.pastas.dados, "dados");
+  process.env.KTN_DADOS = dados;
   process.env.KTN_BIBLIOTECA = resolverPastaPlataforma(ws.workspace.pastas.biblioteca, "biblioteca");
   process.env.KTN_TRABALHO = resolverPastaPlataforma(ws.workspace.pastas.trabalho, "trabalho");
+  process.env.KTN_HISTORICO = ws.workspace.pastas.historico
+    ? resolverPastaPlataforma(ws.workspace.pastas.historico, "historico")
+    : path.join(dados, "historico");
 }

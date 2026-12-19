@@ -23,6 +23,7 @@ export const PastasWorkspaceSchema = z.object({
   trabalho: z.string().min(1),
   dados: z.string().min(1),
   biblioteca: z.string().min(1),
+  historico: z.string().min(1).optional(),
 });
 
 export const ConectorWorkspaceSchema = z.object({

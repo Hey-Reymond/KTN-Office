@@ -13,7 +13,8 @@
       "properties": {
         "trabalho": { "type": "string", "minLength": 1 },
         "dados": { "type": "string", "minLength": 1 },
-        "biblioteca": { "type": "string", "minLength": 1 }
+        "biblioteca": { "type": "string", "minLength": 1 },
+        "historico": { "type": "string", "minLength": 1 }
       }
     },
     "usuario": {

@@ -7,6 +7,7 @@ import type { Escritorio } from "./db.js";
 import { carregarRegistro, modeloDisponivel, modelosDisponiveis } from "./equipe/registro.js";
 import { equipeAtiva } from "./equipe/detectar.js";
 import { arquivoMemoria, escreverMemoria, lerMemoria } from "./memoria.js";
+import { lerArquivoDaConversa, listarArquivosDaConversa, pastaHistorico, sincronizarMemoriaNoHistorico } from "./historico.js";
 import { escolherRevisor, fecharIntegracao, prepararPartes, processarIntegracoes, salvarEntrega } from "./integracao.js";
 
 const json = (dados: unknown) => ({
@@ -322,7 +323,157 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
       const c = escritorio.conversa(conversa_id);
       if (!c) throw new Error(`Chat #${conversa_id} não existe.`);
       escreverMemoria(conversa_id, c.titulo, substituir ? texto : `- ${texto.replace(/^- /, "")} (${agente})`, substituir);
+      sincronizarMemoriaNoHistorico(escritorio, conversa_id);
       return { ok: true, arquivo: arquivoMemoria(conversa_id) };
+    }),
+  );
+
+  server.registerTool(
+    "listar_conversas",
+    {
+      description:
+        "Lista todos os chats separados pelo humano (não apenas o chat atual), com prévia da última mensagem, total de mensagens e arquivos arquivados. Use para encontrar contexto em outras conversas.",
+      inputSchema: {
+        busca: z.string().default("").describe("Filtro opcional por título ou conteúdo de mensagem"),
+      },
+    },
+    seguro(({ busca }: { busca: string }) => ({
+      pastaHistorico: pastaHistorico(escritorio),
+      conversas: escritorio.listarConversasComResumo(busca).map((c) => ({
+        id: c.id,
+        titulo: c.titulo,
+        totalMensagens: c.totalMensagens,
+        ultimaMensagem: c.ultimaMensagem,
+        ultimaEm: c.ultimaEm,
+        arquivos: listarArquivosDaConversa(escritorio, c.id).length,
+      })),
+    })),
+  );
+
+  server.registerTool(
+    "buscar_historico",
+    {
+      description:
+        "Pesquisa por palavra-chave em TODAS as conversas do humano (títulos, mensagens antigas, memórias e arquivos arquivados), permitindo consultar assuntos que foram separados em outros chats.",
+      inputSchema: {
+        termo: z.string().min(1).describe("Palavra-chave ou trecho a procurar"),
+        limite: z.number().int().min(1).max(50).default(15),
+      },
+    },
+    seguro(({ termo, limite }: { termo: string; limite: number }) => {
+      const q = termo.trim().toLowerCase();
+      const resultados: {
+        conversa_id: number;
+        titulo: string;
+        origem: "mensagem" | "memoria" | "arquivo";
+        trecho: string;
+        quando?: string;
+        arquivo?: string;
+      }[] = [];
+
+      for (const c of escritorio.listarConversas()) {
+        if (resultados.length >= limite) break;
+        const mem = lerMemoria(c.id);
+        if (mem && mem.toLowerCase().includes(q)) {
+          const idx = mem.toLowerCase().indexOf(q);
+          resultados.push({
+            conversa_id: c.id,
+            titulo: c.titulo,
+            origem: "memoria",
+            trecho: mem.slice(Math.max(0, idx - 80), idx + 180).trim(),
+          });
+        }
+        for (const arq of listarArquivosDaConversa(escritorio, c.id)) {
+          if (resultados.length >= limite) break;
+          if (arq.nome.toLowerCase().includes(q)) {
+            resultados.push({
+              conversa_id: c.id,
+              titulo: c.titulo,
+              origem: "arquivo",
+              trecho: `${arq.categoria}/${arq.nome}`,
+              arquivo: arq.caminhoRelativo,
+            });
+          }
+        }
+        const msgs = escritorio.todasMensagensConversa(c.id).reverse();
+        for (const m of msgs) {
+          if (resultados.length >= limite) break;
+          if (m.texto.toLowerCase().includes(q)) {
+            const idx = m.texto.toLowerCase().indexOf(q);
+            resultados.push({
+              conversa_id: c.id,
+              titulo: c.titulo,
+              origem: "mensagem",
+              trecho: `[${m.de}] ${m.texto.slice(Math.max(0, idx - 80), idx + 180).trim()}`,
+              quando: m.criada_em,
+            });
+          }
+        }
+      }
+      return { termo, total: resultados.length, resultados };
+    }),
+  );
+
+  server.registerTool(
+    "ler_conversa_historico",
+    {
+      description:
+        "Lê mensagens (com paginação via antes_id), memória e lista de arquivos de QUALQUER conversa anterior, mesmo fora do chat atual.",
+      inputSchema: {
+        conversa_id: z.number().int(),
+        antes_id: z.number().int().optional().describe("ID da mensagem mais antiga já lida, para subir no histórico"),
+        limite: z.number().int().min(1).max(100).default(40),
+        incluir_memoria: z.boolean().default(true),
+        incluir_arquivos: z.boolean().default(true),
+      },
+    },
+    seguro(
+      ({
+        conversa_id,
+        antes_id,
+        limite,
+        incluir_memoria,
+        incluir_arquivos,
+      }: {
+        conversa_id: number;
+        antes_id?: number;
+        limite: number;
+        incluir_memoria: boolean;
+        incluir_arquivos: boolean;
+      }) => {
+        const c = escritorio.conversa(conversa_id);
+        if (!c) throw new Error(`Chat #${conversa_id} não existe.`);
+        const pagina = escritorio.mensagensDaConversaPaginadas(conversa_id, { antesId: antes_id, limite });
+        return {
+          conversa: c,
+          ...pagina,
+          ...(incluir_memoria ? { memoria: lerMemoria(conversa_id) } : {}),
+          ...(incluir_arquivos ? { arquivos: listarArquivosDaConversa(escritorio, conversa_id) } : {}),
+        };
+      },
+    ),
+  );
+
+  server.registerTool(
+    "ler_arquivo_conversa",
+    {
+      description:
+        "Lê o conteúdo textual de um anexo ou entrega arquivado em qualquer conversa anterior (caminhoRelativo retornado por ler_conversa_historico).",
+      inputSchema: {
+        conversa_id: z.number().int(),
+        arquivo: z.string().min(1).describe("Ex.: anexos/2026-...-brief.txt ou entregas/00001-resumo.md"),
+      },
+    },
+    seguro(({ conversa_id, arquivo }: { conversa_id: number; arquivo: string }) => {
+      const lido = lerArquivoDaConversa(escritorio, conversa_id, arquivo);
+      const ehTexto = lido.mime.startsWith("text/") || lido.mime.includes("json");
+      return {
+        nome: lido.nome,
+        mime: lido.mime,
+        bytes: lido.bytes,
+        caminho: lido.caminho,
+        conteudo: ehTexto ? lido.buffer.toString("utf8").slice(0, 60_000) : "(arquivo binário — use o caminho para ferramentas apropriadas)",
+      };
     }),
   );
 

@@ -8,6 +8,7 @@ import { montarApi } from "./api.js";
 import { abrirBanco, Escritorio } from "./db.js";
 import { detectarEquipe } from "./equipe/detectar.js";
 import { GovernancaOffice, montarRotasGovernanca, type OpcoesGovernanca } from "./governanca.js";
+import { espelharMensagemNoHistorico } from "./historico.js";
 import { ligarNotificacoes } from "./notificar.js";
 import { Runner } from "./runner.js";
 import { criarServidor } from "./tools.js";
@@ -57,6 +58,7 @@ export function criarAppOffice(opcoes: OpcoesServidorOffice = {}) {
     ...opcoes,
     workspaceDir,
   });
+  escritorio.aoEnviarMensagem((m) => espelharMensagemNoHistorico(escritorio, m));
 
   const app = createMcpExpressApp(); // escuta só em 127.0.0.1, com proteção contra DNS rebinding
   const runner = new Runner(escritorio);

@@ -68,14 +68,30 @@
   .novo { margin: 4px 12px 10px; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--linha-forte); background: var(--superficie); text-align: left; transition: border-color .15s; }
   .novo:hover { border-color: var(--acento); }
   .novo kbd { margin-left: auto; font: 11px var(--fonte); color: var(--fraco); }
-  .grupoTitulo { padding: 10px 20px 4px; font-size: 12px; color: var(--fraco); }
+  .buscaChatsWrap { padding: 0 12px 6px; }
+  .buscaChats { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--linha-forte); background: var(--superficie); color: var(--texto); font-size: 12.5px; }
+  .buscaChats:focus { outline: none; border-color: var(--acento); }
+  .grupoTitulo { padding: 6px 20px 4px; font-size: 12px; color: var(--fraco); display: flex; justify-content: space-between; align-items: center; }
   .chats { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
-  .chat { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 8px; cursor: pointer; color: var(--suave); }
+  .chat { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; cursor: pointer; color: var(--suave); }
   .chat:hover { background: var(--superficie); color: var(--texto); }
   .chat.ativo { background: var(--elevado); color: var(--texto); }
-  .chat .tit { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chat .acoes { display: none; }
+  .chat .infoChat { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .chat .tit { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; font-weight: 500; }
+  .chat .previa { font-size: 11.5px; color: var(--fraco); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chat .metaChat { font-size: 10.5px; color: var(--fraco); display: flex; gap: 6px; align-items: center; }
+  .chat .acoes { display: none; flex-shrink: 0; }
   .chat:hover .acoes, .chat.ativo .acoes { display: flex; }
+  .topoHistorico { display: flex; justify-content: center; padding: 4px 0 6px; }
+  .btnMaisAntigas { border: 1px solid var(--linha-forte); background: var(--superficie); color: var(--suave); font-size: 12px; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+  .btnMaisAntigas:hover:not(:disabled) { border-color: var(--acento); color: var(--texto); }
+  .inicioConversa { font-size: 11.5px; color: var(--fraco); padding: 4px 12px; border-radius: 999px; border: 1px dashed var(--linha); }
+  .arqLinha { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 8px; background: var(--superficie); margin-bottom: 6px; }
+  .arqLinha .arqInfo { flex: 1; min-width: 0; }
+  .arqLinha .arqNome { display: block; font-size: 12.5px; font-weight: 500; color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .arqLinha .arqMeta { display: block; font-size: 11px; color: var(--fraco); }
+  .botaoTopo.btnChatsMobile { display: none; }
+  .veuLateral { display: none; }
   .icone { border: 0; background: transparent; color: var(--fraco); width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; padding: 0; }
   .icone:hover { background: var(--linha); color: var(--texto); }
   .icone svg { width: 15px; height: 15px; }
@@ -97,19 +113,19 @@
 
   /* ---------- Conversa ---------- */
   .principal { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
-  .topo { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--linha); min-height: 58px; }
-  .topo h1 { margin: 0; font: 600 15.5px/1.3 var(--fonte-titulo); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .interruptor { display: inline-flex; align-items: center; gap: 9px; padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--linha-forte); background: var(--superficie); cursor: pointer; user-select: none; font-size: 13px; color: var(--suave); position: relative; }
+  .topo { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--linha); min-height: 58px; }
+  .topo h1 { margin: 0; font: 600 15px/1.3 var(--fonte-titulo); flex: 1; min-width: 60px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .interruptor { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px 5px 6px; border-radius: 999px; border: 1px solid var(--linha-forte); background: var(--superficie); cursor: pointer; user-select: none; font-size: 12.5px; color: var(--suave); position: relative; white-space: nowrap; flex-shrink: 0; }
   .interruptor input { position: absolute; opacity: 0; pointer-events: none; }
-  .interruptor .trilho { width: 30px; height: 18px; border-radius: 9px; background: var(--linha-forte); position: relative; transition: background .2s; }
+  .interruptor .trilho { width: 30px; height: 18px; border-radius: 9px; background: var(--linha-forte); position: relative; transition: background .2s; flex-shrink: 0; }
   .interruptor .trilho::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .2s; }
   .interruptor input:checked + .trilho { background: var(--ok); }
   .interruptor input:checked + .trilho::after { transform: translateX(12px); }
   .interruptor:has(input:checked) { color: var(--texto); }
   .interruptor:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 2px; }
-  .botaoTopo { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--suave); font-size: 13px; }
+  .botaoTopo { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--suave); font-size: 12.5px; white-space: nowrap; flex-shrink: 0; }
   .botaoTopo:hover, .botaoTopo.ligado { background: var(--superficie); border-color: var(--linha); color: var(--texto); }
-  .botaoTopo svg { width: 16px; height: 16px; }
+  .botaoTopo svg { width: 15px; height: 15px; flex-shrink: 0; }
 
   .rolagem { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
   .fio { max-width: 780px; width: 100%; margin: 0 auto; padding: 28px 24px 12px; display: flex; flex-direction: column; gap: 22px; flex: 1; }
@@ -166,8 +182,8 @@
   /* ---------- Painel de atividade ---------- */
   .atividade { width: 340px; border-left: 1px solid var(--linha); background: var(--lateral); display: flex; flex-direction: column; height: 100vh; }
   .atividade[hidden] { display: none; }
-  .abas { display: flex; gap: 0; padding: 12px 8px 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linha); min-height: 58px; align-items: flex-end; }
-  .aba { border: 0; background: transparent; padding: 8px 6px; font-size: 13px; white-space: nowrap; flex: 1 0 auto; color: var(--suave); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .abas { display: flex; gap: 2px; padding: 12px 6px 0; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--linha); min-height: 58px; align-items: flex-end; }
+  .aba { border: 0; background: transparent; padding: 8px 4px; font-size: 11.5px; white-space: nowrap; flex: 1 0 auto; color: var(--suave); border-bottom: 2px solid transparent; margin-bottom: -1px; text-align: center; }
   .aba[aria-selected="true"] { color: var(--texto); border-bottom-color: var(--acento); }
   .conteudoAba { flex: 1; overflow-y: auto; padding: 14px; }
   .conteudoAba[hidden] { display: none; }
@@ -310,9 +326,16 @@
   @media (max-width: 1100px) { .atividade { position: fixed; right: 0; top: 0; z-index: 10; box-shadow: -20px 0 40px rgba(0,0,0,.35); max-width: 100vw; } }
   @media (max-width: 760px) {
     .app { grid-template-columns: 1fr; }
-    .lateral { display: none; }
+    .lateral {
+      position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); z-index: 30;
+      transform: translateX(-105%); transition: transform .2s ease; box-shadow: 16px 0 40px rgba(0,0,0,.5);
+    }
+    .lateral.aberta { transform: translateX(0); }
+    .veuLateral.aberto { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 25; }
+    .botaoTopo.btnChatsMobile { display: inline-flex; }
     .topo { padding: 8px 10px; gap: 6px; min-height: 48px; }
-    .topo h1 { font-size: 14px; }
+    .topo h1 { font-size: 14px; min-width: 0; }
+    #btnAtividade { font-size: 0; gap: 0; padding: 6px 8px; }
     .interruptor { white-space: nowrap; font-size: 12px; padding: 4px 9px 4px 5px; gap: 6px; flex-shrink: 0; }
     .botaoTopo { white-space: nowrap; font-size: 12px; padding: 5px 8px; gap: 5px; flex-shrink: 0; }
     .fio { padding: 14px 12px 10px; gap: 14px; }
@@ -404,13 +427,15 @@
 </svg>
 
 <div class="app">
-  <aside class="lateral" aria-label="Chats">
+  <div class="veuLateral" id="veuLateral"></div>
+  <aside class="lateral" id="lateralChats" aria-label="Chats">
     <div class="marca">
       <div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#14161c"><circle cx="7" cy="12" r="3"/><circle cx="17" cy="7.5" r="2.6"/><circle cx="17" cy="16.5" r="2.6"/></svg></div>
       <b>KTN <span>Office</span></b>
     </div>
     <button class="novo" id="btnNovoChat"><svg width="16" height="16"><use href="#i-mais"/></svg>Novo chat<kbd>Ctrl+K</kbd></button>
-    <div class="grupoTitulo">Chats</div>
+    <div class="buscaChatsWrap"><input class="buscaChats" id="buscaChats" type="search" placeholder="Buscar chats ou mensagens…"></div>
+    <div class="grupoTitulo"><span>Chats</span><span id="totalChatsBadge"></span></div>
     <nav class="chats" id="chats"></nav>
     <div class="rodape">
       <button class="botaoConfig" id="btnConfig" aria-label="Abrir configurações">
@@ -423,6 +448,7 @@
 
   <main class="principal">
     <header class="topo">
+      <button class="botaoTopo btnChatsMobile" id="btnChatsMobile" type="button" title="Abrir lista de chats">☰ Chats</button>
       <h1 id="tituloChat">Novo chat</h1>
       <button class="botaoTopo" id="btnPasta" title="Pasta do projeto em que as IAs trabalham neste chat"><svg><use href="#i-pasta"/></svg><span id="nomePasta">pasta</span></button>
       <label class="interruptor" title="Ligado: as IAs acordam sozinhas quando têm tarefa ou mensagem">
@@ -471,6 +497,7 @@
       <button class="aba" role="tab" data-aba="projetos" aria-selected="false">Projetos</button>
       <button class="aba" role="tab" data-aba="agenda" aria-selected="false">Agenda</button>
       <button class="aba" role="tab" data-aba="memoria" aria-selected="false">Memória</button>
+      <button class="aba" role="tab" data-aba="arquivos" aria-selected="false">Arquivos</button>
       <button class="aba" role="tab" data-aba="biblioteca" aria-selected="false">Biblioteca</button>
     </div>
     <div class="conteudoAba" id="abaAgora"></div>
@@ -494,6 +521,11 @@
       <textarea id="textoMemoria" placeholder="Ex.: o projeto fica em C:\Users\…\KTN-Office. Prefiro respostas curtas."></textarea>
       <div style="margin-top:8px;display:flex;gap:8px"><button class="btn primario pequeno" id="btnSalvarMemoria">Salvar memória</button></div>
       <div class="caminho" id="arquivoMemoria"></div>
+    </div>
+    <div class="conteudoAba" id="abaArquivos" hidden>
+      <p style="font-size:12.5px;color:var(--suave);margin:0 0 10px">Anexos e entregas preservados permanentemente no histórico deste chat (acessíveis no PC e no remoto).</p>
+      <div id="listaArquivosChat"></div>
+      <div class="caminho" id="pastaHistoricoInfo"></div>
     </div>
     <div class="conteudoAba biblioteca" id="abaBiblioteca" hidden>
       <p>Arquivos que ficam no seu PC para todas as IAs e todos os chats: repositórios clonados, anexos e o que cada IA entregou.</p>
@@ -683,11 +715,24 @@ function md(txt) {
   return out.join("").replace(/\u0000(\d+)\u0000/g, (_, i) => `<pre><code>${blocos[+i]}</code></pre>`);
 }
 
+const MODO_REMOTO = new URLSearchParams(location.search).get("remoto") === "1";
 let estado = null;
 let conversaAtual;
 let memoriaCarregada = null;
+let arquivosCarregados = null;
 let editandoCfg = false;
 let ultimoFio = "";
+let conversasFiltradas = null;
+let buscaChatsTermo = "";
+let buscaChatsTimer = null;
+const paginacaoChat = {
+  id: null,
+  mensagens: [],
+  temMais: false,
+  total: 0,
+  carregando: false,
+  carregado: false,
+};
 try { const v = localStorage.getItem("ktn-chat"); if (v) conversaAtual = Number(v); } catch {}
 try {
   const prefAtv = localStorage.getItem("ktn-atividade");
@@ -695,12 +740,25 @@ try {
     $("#atividade").hidden = true;
   }
 } catch {}
+if (MODO_REMOTO) {
+  $("#btnPasta").hidden = true;
+  $("#btnConfig").hidden = true;
+  $("#btnSalvarMemoria").hidden = true;
+  $("#textoMemoria").readOnly = true;
+}
+function definirLateralMobile(aberta) {
+  $("#lateralChats")?.classList.toggle("aberta", !!aberta);
+  $("#veuLateral")?.classList.toggle("aberto", !!aberta);
+}
+$("#btnChatsMobile")?.addEventListener("click", () => definirLateralMobile(!$("#lateralChats").classList.contains("aberta")));
+$("#veuLateral")?.addEventListener("click", () => definirLateralMobile(false));
 window.addEventListener("resize", () => {
   if (window.innerWidth <= 760 && !$("#atividade").hidden) {
     $("#atividade").hidden = true;
     $("#btnAtividade").setAttribute("aria-pressed", "false");
     $("#btnAtividade").classList.remove("ligado");
   }
+  if (window.innerWidth > 760) definirLateralMobile(false);
 });
 
 async function api(rota, corpo) {
@@ -716,12 +774,137 @@ function avisar(t) {
   clearTimeout(avisar.t); avisar.t = setTimeout(() => (a.hidden = true), 4500);
 }
 
+async function carregarPaginaChat(id, maisAntigas = false) {
+  if (!id) {
+    Object.assign(paginacaoChat, { id: null, mensagens: [], temMais: false, total: 0, carregando: false, carregado: true });
+    return;
+  }
+  if (paginacaoChat.carregando && paginacaoChat.id === id) return;
+  const mesmoChat = paginacaoChat.id === id;
+  const antesId = maisAntigas && mesmoChat && paginacaoChat.mensagens.length ? paginacaoChat.mensagens[0].id : null;
+  if (maisAntigas && (!paginacaoChat.temMais || !antesId)) return;
+
+  paginacaoChat.id = id;
+  paginacaoChat.carregando = true;
+  if (!mesmoChat) {
+    paginacaoChat.mensagens = [];
+    paginacaoChat.temMais = false;
+    paginacaoChat.total = 0;
+    paginacaoChat.carregado = false;
+  }
+  const caixa = $("#rolagem");
+  const alturaAntes = caixa ? caixa.scrollHeight : 0;
+  const scrollAntes = caixa ? caixa.scrollTop : 0;
+  if (maisAntigas) { ultimoFio = ""; render(); }
+
+  try {
+    const q = new URLSearchParams({ limite: "30", ...(antesId ? { antes: String(antesId) } : {}) });
+    const res = await api(`conversa/${id}/mensagens?${q}`);
+    if (conversaAtual !== id) return;
+    if (maisAntigas && mesmoChat) {
+      const vistos = new Set(paginacaoChat.mensagens.map((m) => m.id));
+      const novasAntigas = (res.mensagens || []).filter((m) => !vistos.has(m.id));
+      paginacaoChat.mensagens = [...novasAntigas, ...paginacaoChat.mensagens];
+    } else {
+      paginacaoChat.mensagens = res.mensagens || [];
+    }
+    paginacaoChat.temMais = !!res.temMais;
+    paginacaoChat.total = Number(res.total || paginacaoChat.mensagens.length);
+    paginacaoChat.carregado = true;
+    paginacaoChat.carregando = false;
+    ultimoFio = "";
+    render();
+    if (maisAntigas && caixa) {
+      caixa.scrollTop = Math.max(0, caixa.scrollHeight - alturaAntes + scrollAntes);
+    } else if (!maisAntigas && caixa) {
+      caixa.scrollTop = caixa.scrollHeight;
+    }
+  } catch (e) {
+    paginacaoChat.carregando = false;
+    avisar(e.message);
+  }
+}
+
+async function buscarConversasSidebar(termo) {
+  buscaChatsTermo = termo.trim();
+  if (!buscaChatsTermo) {
+    conversasFiltradas = null;
+    render();
+    return;
+  }
+  try {
+    const res = await api("conversas?busca=" + encodeURIComponent(buscaChatsTermo));
+    conversasFiltradas = res.conversas || [];
+    render();
+  } catch (e) {
+    avisar(e.message);
+  }
+}
+$("#buscaChats")?.addEventListener("input", (ev) => {
+  const val = ev.target.value;
+  clearTimeout(buscaChatsTimer);
+  buscaChatsTimer = setTimeout(() => buscarConversasSidebar(val), 220);
+});
+
+$("#rolagem")?.addEventListener("scroll", () => {
+  const caixa = $("#rolagem");
+  if (!caixa || !conversaAtual) return;
+  if (caixa.scrollTop < 120 && paginacaoChat.id === conversaAtual && paginacaoChat.temMais && !paginacaoChat.carregando) {
+    carregarPaginaChat(conversaAtual, true);
+  }
+});
+$("#fio")?.addEventListener("click", (ev) => {
+  if (ev.target.closest("#btnMaisAntigas") && conversaAtual) {
+    carregarPaginaChat(conversaAtual, true);
+  }
+});
+
+async function carregarArquivosChat() {
+  const lista = $("#listaArquivosChat");
+  const info = $("#pastaHistoricoInfo");
+  if (info && estado?.historico?.pasta) info.textContent = `Pasta de histórico: ${estado.historico.pasta}`;
+  if (!conversaAtual) {
+    if (lista) lista.innerHTML = `<div class="vazio">Abra um chat para ver os arquivos salvos nele.</div>`;
+    return;
+  }
+  if (arquivosCarregados === conversaAtual) return;
+  try {
+    const res = await api(`conversa/${conversaAtual}/arquivos`);
+    arquivosCarregados = conversaAtual;
+    const arqs = res.arquivos || [];
+    const fmtTam = (b) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+    if (lista) {
+      lista.innerHTML = arqs.length
+        ? arqs
+            .map(
+              (a) => `<div class="arqLinha">
+                <span>${a.categoria === "anexos" ? "📎" : "📄"}</span>
+                <div class="arqInfo">
+                  <span class="arqNome" title="${esc(a.nome)}">${esc(a.nome)}</span>
+                  <span class="arqMeta">${a.categoria === "anexos" ? "Anexo enviado" : "Entrega da IA"} · ${fmtTam(a.bytes)}</span>
+                </div>
+                <a class="btn pequeno" href="/api/conversa/${conversaAtual}/arquivo?nome=${encodeURIComponent(a.caminhoRelativo)}" target="_blank" rel="noopener">Abrir</a>
+                <a class="btn pequeno" href="/api/conversa/${conversaAtual}/arquivo?nome=${encodeURIComponent(a.caminhoRelativo)}&baixar=1">Baixar</a>
+              </div>`,
+            )
+            .join("")
+        : `<div class="vazio">Nenhum anexo ou entrega salvo neste chat ainda.</div>`;
+    }
+  } catch (e) {
+    if (lista) lista.innerHTML = `<div class="vazio">${esc(e.message)}</div>`;
+  }
+}
+
 function abrirChat(id) {
   conversaAtual = id;
   try { id == null ? localStorage.removeItem("ktn-chat") : localStorage.setItem("ktn-chat", String(id)); } catch {}
-  memoriaCarregada = null; ultimoFio = "";
-  render(); carregarMemoria();
-  $("#texto").focus();
+  memoriaCarregada = null; arquivosCarregados = null; ultimoFio = "";
+  definirLateralMobile(false);
+  render();
+  carregarPaginaChat(id, false);
+  carregarMemoria();
+  if (!$("#abaArquivos").hidden) carregarArquivosChat();
+  if (!MODO_REMOTO) $("#texto").focus();
 }
 // ---------- Biblioteca ----------
 const ICONE_BIB = { repo: "📦", anexo: "📎", entrega: "📄" };
@@ -835,21 +1018,27 @@ function render() {
   const trab = Object.keys(e.runner.trabalhando).length;
   $("#resumoEquipe").textContent = trab ? `${trab} trabalhando agora` : `${naEquipe.length} na equipe, expediente ${e.runner.ligado ? "ligado" : "desligado"}`;
 
-  // Chats
+  // Chats (com busca, prévia da última mensagem e contagem)
   if (conversaAtual && !e.conversas.some((c) => c.id === conversaAtual)) conversaAtual = null;
   if (conversaAtual === undefined) conversaAtual = e.conversas[0]?.id ?? null;
-  $("#chats").innerHTML = e.conversas.map((c) => `<div class="chat ${c.id === conversaAtual ? "ativo" : ""}" data-chat="${c.id}" tabindex="0">
-      <span class="tit" title="${esc(c.titulo)}">${esc(c.titulo)}</span>
-      <span class="acoes">
+  const listaChats = conversasFiltradas ?? e.conversas;
+  if ($("#totalChatsBadge")) $("#totalChatsBadge").textContent = String(listaChats.length);
+  $("#chats").innerHTML = listaChats.map((c) => `<div class="chat ${c.id === conversaAtual ? "ativo" : ""}" data-chat="${c.id}" tabindex="0">
+      <div class="infoChat">
+        <span class="tit" title="${esc(c.titulo)}">${esc(c.titulo)}</span>
+        ${c.ultimaMensagem ? `<span class="previa" title="${esc(c.ultimaMensagem)}">${esc(c.ultimaMensagem)}</span>` : ""}
+        <span class="metaChat"><span>${c.totalMensagens ?? 0} msg(s)</span>${c.totalArquivos ? `<span>📎 ${c.totalArquivos}</span>` : ""}</span>
+      </div>
+      ${MODO_REMOTO ? "" : `<span class="acoes">
         <button class="icone" data-renomear="${c.id}" aria-label="Renomear chat"><svg><use href="#i-lapis"/></svg></button>
         <button class="icone" data-apagar="${c.id}" aria-label="Apagar chat"><svg><use href="#i-lixo"/></svg></button>
-      </span></div>`).join("") || `<div class="vazio">Seus chats aparecem aqui.</div>`;
+      </span>`}</div>`).join("") || `<div class="vazio">${buscaChatsTermo ? "Nenhum chat encontrado para essa busca." : "Seus chats aparecem aqui."}</div>`;
   const atual = e.conversas.find((c) => c.id === conversaAtual);
   $("#tituloChat").textContent = atual ? atual.titulo : "Novo chat";
   const pastaAtual = atual ? atual.pastaEfetiva : e.runner.pastaTrabalho;
   $("#nomePasta").textContent = (pastaAtual || "").split(/[\\/]/).filter(Boolean).pop() || "pasta";
   $("#btnPasta").title = `Pasta do projeto deste chat: ${pastaAtual}${atual?.pasta ? "" : " (padrão)"}. Clique para trocar.`;
-  $("#btnPasta").hidden = !atual;
+  $("#btnPasta").hidden = MODO_REMOTO || !atual;
   document.title = atual ? `${atual.titulo} · KTN Office` : "KTN Office";
 
   // Topo e compositor
@@ -859,16 +1048,64 @@ function render() {
   equipeDisponivel = naEquipe; desenharModo();
   $("#dicaExpediente").textContent = e.runner.ligado ? "" : "O expediente está desligado. Ligue no topo para a equipe responder.";
 
+  // Garante carregamento paginado do chat aberto e mescla novas mensagens do polling sem perder o histórico já rolado para cima.
+  if (conversaAtual != null) {
+    if (paginacaoChat.id !== conversaAtual && !paginacaoChat.carregando) {
+      carregarPaginaChat(conversaAtual, false);
+    } else if (paginacaoChat.id === conversaAtual && paginacaoChat.carregado) {
+      const recentesDoChat = e.mensagens.filter(
+        (m) => m.conversa_id === conversaAtual && (m.de === "humano" || m.para === "humano" || m.de === "agenda" || m.de === "escritorio"),
+      );
+      const ultimoId = paginacaoChat.mensagens.length ? paginacaoChat.mensagens[paginacaoChat.mensagens.length - 1].id : 0;
+      const novas = recentesDoChat.filter((m) => m.id > ultimoId);
+      if (novas.length) {
+        paginacaoChat.mensagens.push(...novas);
+        paginacaoChat.total = Math.max(paginacaoChat.total + novas.length, paginacaoChat.mensagens.length);
+        arquivosCarregados = null;
+      }
+      // Atualiza selos de modelo nas mensagens já visíveis, caso o runner tenha acabado de marcar.
+      for (const rec of recentesDoChat) {
+        const local = paginacaoChat.mensagens.find((x) => x.id === rec.id);
+        if (local && rec.modelo && local.modelo !== rec.modelo) local.modelo = rec.modelo;
+      }
+    }
+  }
+
   // Conversa (só redesenha quando muda, pra não pular a rolagem)
-  const msgs = conversaAtual == null ? [] : e.mensagens.filter((m) => m.conversa_id === conversaAtual && (m.de === "humano" || m.para === "humano" || m.de === "agenda"));
+  const msgs =
+    conversaAtual == null
+      ? []
+      : paginacaoChat.id === conversaAtual && paginacaoChat.carregado
+        ? paginacaoChat.mensagens
+        : e.mensagens.filter((m) => m.conversa_id === conversaAtual && (m.de === "humano" || m.para === "humano" || m.de === "agenda" || m.de === "escritorio"));
   const tarefasChat = conversaAtual == null ? [] : e.tarefas.filter((t) => t.conversa_id === conversaAtual);
-  const assinatura = conversaAtual + ":" + msgs.map((m) => m.id).join(",") + ":" + naEquipe.length + ":" + tarefasChat.map((t) => t.id + t.status).join(",");
+  const assinatura =
+    conversaAtual +
+    ":" +
+    (paginacaoChat.carregando ? "1" : "0") +
+    ":" +
+    (paginacaoChat.temMais ? "M" : "F") +
+    ":" +
+    msgs.map((m) => `${m.id}:${m.modelo || ""}`).join(",") +
+    ":" +
+    naEquipe.length +
+    ":" +
+    tarefasChat.map((t) => t.id + t.status).join(",");
   if (assinatura !== ultimoFio) {
     const caixa = $("#rolagem");
     const noFim = caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
-    // Cada pedido seu e tudo o que veio depois dele (até o próximo pedido) é um "turno".
     const pedidos = msgs.filter((m) => m.de === "humano" || m.de === "agenda");
     const html = [];
+    if (conversaAtual != null && msgs.length) {
+      if (paginacaoChat.id === conversaAtual && paginacaoChat.carregando) {
+        html.push(`<div class="topoHistorico"><span class="inicioConversa">Carregando mensagens anteriores…</span></div>`);
+      } else if (paginacaoChat.id === conversaAtual && paginacaoChat.temMais) {
+        const restantes = Math.max(1, paginacaoChat.total - msgs.length);
+        html.push(`<div class="topoHistorico"><button type="button" class="btnMaisAntigas" id="btnMaisAntigas">↑ Carregar mensagens anteriores (${restantes} mais antiga(s))</button></div>`);
+      } else if (paginacaoChat.id === conversaAtual && paginacaoChat.carregado) {
+        html.push(`<div class="topoHistorico"><span class="inicioConversa">Início da conversa · ${paginacaoChat.total} mensagem(ns) salva(s)</span></div>`);
+      }
+    }
     msgs.forEach((m, i) => {
       if (m.de === "humano") {
         let escolha = ""; try { escolha = m.equipe ? JSON.parse(m.equipe).map(nome).join(", ") : ""; } catch {}
@@ -878,9 +1115,7 @@ function render() {
       else if (m.de === "agenda") html.push(`<div class="msg eu"><div class="bolha" style="opacity:.85">${esc(m.texto)}</div></div>`);
       else if (m.de === "escritorio") html.push(`<div class="msg sistema">${esc(m.texto)}</div>`);
       else html.push(`<div class="msg">${avatar(m.de)}<div class="corpo"><div class="quem"><b>${esc(nome(m.de))}</b>${m.modelo ? `<span class="selo" title="Modelo usado nesta resposta">${esc(m.modelo)}</span>` : ""}${hora(m.criada_em)}</div><div class="md">${md(m.texto)}</div></div></div>`);
-      // Fim de um turno: mostra quem trabalhou nele.
       const prox = msgs[i + 1];
-      // (também sem resposta ainda: assim dá para ver o andamento e parar no meio)
       if (!prox || prox.de === "humano" || prox.de === "agenda") {
         const pedido = m.de === "humano" || m.de === "agenda" ? m : [...pedidos].reverse().find((p) => p.id < m.id);
         const respondeu = m.de === "humano" || m.de === "agenda" || m.de === "escritorio" ? null : m.de;
@@ -1520,8 +1755,9 @@ $("#listaAgenda").addEventListener("click", async (ev) => {
 function mostrarAba(nomeAba) {
   for (const b of document.querySelectorAll(".aba")) b.setAttribute("aria-selected", String(b.dataset.aba === nomeAba));
   $("#abaBiblioteca").hidden = nomeAba !== "biblioteca"; if (nomeAba === "biblioteca") carregarBiblioteca();
-  $("#abaAgora").hidden = nomeAba !== "agora"; $("#abaProjetos").hidden = nomeAba !== "projetos"; $("#abaMemoria").hidden = nomeAba !== "memoria"; $("#abaAgenda").hidden = nomeAba !== "agenda";
+  $("#abaAgora").hidden = nomeAba !== "agora"; $("#abaProjetos").hidden = nomeAba !== "projetos"; $("#abaMemoria").hidden = nomeAba !== "memoria"; $("#abaAgenda").hidden = nomeAba !== "agenda"; $("#abaArquivos").hidden = nomeAba !== "arquivos";
   if (nomeAba === "memoria") { memoriaCarregada = null; carregarMemoria(); }
+  if (nomeAba === "arquivos") { arquivosCarregados = null; carregarArquivosChat(); }
 }
 document.querySelector(".abas").addEventListener("click", (ev) => { const b = ev.target.closest("[data-aba]"); if (b) mostrarAba(b.dataset.aba); });
 function definirAtividade(visivel) {

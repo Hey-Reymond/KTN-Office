@@ -48,8 +48,23 @@ export interface Mensagem {
   /** Modo manual: JSON com as IAs que o humano escolheu para este pedido. null = automático. */
   equipe?: string | null;
   modo?: string | null;
+  modelo?: string | null;
   lida: number;
   criada_em: string;
+}
+
+export interface ConversaResumo extends Conversa {
+  totalMensagens: number;
+  ultimaMensagem: string;
+  ultimaEm: string;
+}
+
+export interface PaginaMensagens {
+  mensagens: Mensagem[];
+  temMais: boolean;
+  total: number;
+  primeiroId: number | null;
+  ultimoId: number | null;
 }
 
 export type StatusProjeto = "dividindo" | "em_andamento" | "integrando" | "consolidando" | "concluido" | "cancelado";
@@ -230,13 +245,23 @@ export class Escritorio {
   constructor(private db: Banco) {}
 
   private ouvintes: ((a: AvisoHumano) => void)[] = [];
+  private ouvintesMensagem: ((m: Mensagem) => void)[] = [];
   /** Quem quer saber quando o humano precisa ser avisado (ntfy, app de desktop…). */
   aoAvisarHumano(fn: (a: AvisoHumano) => void) {
     this.ouvintes.push(fn);
   }
+  /** Quem quer saber toda vez que uma mensagem é gravada (ex.: espelho em arquivo do histórico). */
+  aoEnviarMensagem(fn: (m: Mensagem) => void) {
+    this.ouvintesMensagem.push(fn);
+  }
   private avisarHumano(a: AvisoHumano) {
     for (const fn of this.ouvintes) {
       try { fn(a); } catch { /* aviso nunca quebra o escritório */ }
+    }
+  }
+  private notificarMensagem(m: Mensagem) {
+    for (const fn of this.ouvintesMensagem) {
+      try { fn(m); } catch { /* espelho de histórico nunca quebra o envio */ }
     }
   }
 
@@ -353,6 +378,7 @@ export class Escritorio {
       .prepare(`INSERT INTO mensagens (de, para, texto, tarefa_id, conversa_id, equipe, modo) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(de, para, texto, tarefaId, conversa, equipe?.length ? JSON.stringify(equipe) : null, equipe?.length ? (modo ?? "manual") : null);
     const m = this.db.prepare(`SELECT * FROM mensagens WHERE id = ?`).get(info.lastInsertRowid) as Mensagem;
+    this.notificarMensagem(m);
     if (para === "humano") this.avisarHumano({ titulo: de === "escritorio" ? "KTN Office" : `${de} respondeu`, texto, urgente: false });
     return m;
   }
@@ -442,6 +468,53 @@ export class Escritorio {
     return this.db.prepare(`SELECT * FROM conversas ORDER BY atualizada_em DESC, id DESC`).all() as Conversa[];
   }
 
+  /** Lista todas as conversas com contagem de mensagens e prévia da última mensagem (com filtro opcional por texto). */
+  listarConversasComResumo(busca = ""): ConversaResumo[] {
+    const termo = busca.trim().toLowerCase();
+    const filtroSql = termo
+      ? `WHERE lower(c.titulo) LIKE ? OR EXISTS (
+           SELECT 1 FROM mensagens m
+           WHERE m.conversa_id = c.id
+             AND (m.de IN ('humano', 'agenda', 'escritorio') OR m.para = 'humano')
+             AND lower(m.texto) LIKE ?
+         )`
+      : "";
+    const params = termo ? [`%${termo}%`, `%${termo}%`] : [];
+    const linhas = this.db
+      .prepare(
+        `SELECT
+           c.*,
+           (SELECT COUNT(*) FROM mensagens m
+            WHERE m.conversa_id = c.id
+              AND (m.de IN ('humano', 'agenda', 'escritorio') OR m.para = 'humano')) AS totalMensagens,
+           COALESCE(
+             (SELECT m.texto FROM mensagens m
+              WHERE m.conversa_id = c.id
+                AND (m.de IN ('humano', 'agenda', 'escritorio') OR m.para = 'humano')
+              ORDER BY m.id DESC LIMIT 1),
+             ''
+           ) AS ultimaMensagem,
+           COALESCE(
+             (SELECT m.criada_em FROM mensagens m
+              WHERE m.conversa_id = c.id
+                AND (m.de IN ('humano', 'agenda', 'escritorio') OR m.para = 'humano')
+              ORDER BY m.id DESC LIMIT 1),
+             c.atualizada_em
+           ) AS ultimaEm
+         FROM conversas c
+         ${filtroSql}
+         ORDER BY ultimaEm DESC, c.id DESC`,
+      )
+      .all(...params) as ConversaResumo[];
+    return linhas.map((c) => ({
+      ...c,
+      ultimaMensagem: String(c.ultimaMensagem || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 140),
+    }));
+  }
+
   renomearConversa(id: number, titulo: string) {
     if (!titulo.trim()) throw new Error("Título vazio.");
     if (!this.conversa(id)) throw new Error(`Chat #${id} não existe.`);
@@ -465,6 +538,72 @@ export class Escritorio {
         .prepare(`SELECT * FROM mensagens WHERE conversa_id = ? AND (de IN ('humano', 'agenda') OR para = 'humano') ORDER BY id DESC LIMIT ?`)
         .all(id, limite) as Mensagem[]
     ).reverse();
+  }
+
+  contarMensagensConversa(id: number): number {
+    const r = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM mensagens
+         WHERE conversa_id = ? AND (de IN ('humano', 'agenda', 'escritorio') OR para = 'humano')`,
+      )
+      .get(id) as { n: number };
+    return r?.n ?? 0;
+  }
+
+  /** Todas as mensagens visíveis de uma conversa em ordem cronológica (para espelho permanente em disco). */
+  todasMensagensConversa(id: number): Mensagem[] {
+    return this.db
+      .prepare(
+        `SELECT * FROM mensagens
+         WHERE conversa_id = ? AND (de IN ('humano', 'agenda', 'escritorio') OR para = 'humano')
+         ORDER BY id ASC`,
+      )
+      .all(id) as Mensagem[];
+  }
+
+  /**
+   * Paginação por cursor (infinite scroll para cima, estilo WhatsApp / Claude Desktop / Gemini):
+   * - Sem `antesId`: traz as últimas `limite` mensagens da conversa.
+   * - Com `antesId`: traz as `limite` mensagens imediatamente anteriores a `antesId`.
+   * Devolve sempre em ordem cronológica (mais antiga → mais recente da página) + `temMais`.
+   */
+  mensagensDaConversaPaginadas(
+    id: number,
+    opcoes: { antesId?: number | null; limite?: number } = {},
+  ): PaginaMensagens {
+    const limite = Math.max(1, Math.min(200, Math.floor(opcoes.limite ?? 40)));
+    const total = this.contarMensagensConversa(id);
+    const linhas =
+      opcoes.antesId && Number.isFinite(opcoes.antesId)
+        ? (this.db
+            .prepare(
+              `SELECT * FROM mensagens
+               WHERE conversa_id = ?
+                 AND (de IN ('humano', 'agenda', 'escritorio') OR para = 'humano')
+                 AND id < ?
+               ORDER BY id DESC
+               LIMIT ?`,
+            )
+            .all(id, opcoes.antesId, limite + 1) as Mensagem[])
+        : (this.db
+            .prepare(
+              `SELECT * FROM mensagens
+               WHERE conversa_id = ?
+                 AND (de IN ('humano', 'agenda', 'escritorio') OR para = 'humano')
+               ORDER BY id DESC
+               LIMIT ?`,
+            )
+            .all(id, limite + 1) as Mensagem[]);
+
+    const temMais = linhas.length > limite;
+    const pagina = (temMais ? linhas.slice(0, limite) : linhas).reverse();
+    return {
+      mensagens: pagina,
+      temMais,
+      total,
+      primeiroId: pagina[0]?.id ?? null,
+      ultimoId: pagina[pagina.length - 1]?.id ?? null,
+    };
   }
 
   /** Chat da próxima mensagem não lida de uma IA (para saber em que pasta ela vai trabalhar). */

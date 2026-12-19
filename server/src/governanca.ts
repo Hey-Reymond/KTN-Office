@@ -2,6 +2,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import type { Escritorio } from "./db.js";
 import { CoordenadorFrentes } from "./equipe/frentes.js";
 import { GerenciadorSelos } from "./equipe/selos.js";
+import { definirPastaHistorico, sincronizarTodoHistorico } from "./historico.js";
 import { pastaDoChat } from "./integracao.js";
 import { FilaAprovacoes } from "./politica/aprovacoes.js";
 import { LogAuditoria } from "./politica/auditoria.js";
@@ -53,7 +54,7 @@ export class GovernancaOffice {
     private escritorio: Escritorio,
     opcoes: OpcoesGovernanca = {},
   ) {
-    this.versaoOffice = opcoes.versaoOffice ?? "0.6.0";
+    this.versaoOffice = opcoes.versaoOffice ?? "0.7.0";
     const wsDir = opcoes.workspaceDir || process.env.KTN_WORKSPACE_DIR;
     if (wsDir) {
       this.workspace = carregarWorkspace(wsDir);
@@ -196,15 +197,21 @@ export function montarRotasGovernanca(
       salvarPastasWorkspace(gov.workspace, pastas);
       aplicarPastasWorkspaceNoAmbiente(gov.workspace);
       runner.atualizarConfig({ pastaTrabalho: pastas.trabalho });
+      let historicoStatus = null;
+      if (pastas.historico) {
+        const resolvidoHist = resolverPastaPlataforma(pastas.historico, "historico");
+        definirPastaHistorico(escritorio, resolvidoHist);
+        historicoStatus = sincronizarTodoHistorico(escritorio);
+      }
       gov.auditoria.registrar({
         agente: "humano",
         acao: "atualizar_pastas",
         nivel: "amarelo",
         status: "executado",
-        impacto: `Raízes do workspace atualizadas (trabalho=${pastas.trabalho}).`,
+        impacto: `Raízes do workspace atualizadas (trabalho=${pastas.trabalho}${pastas.historico ? `, historico=${pastas.historico}` : ""}).`,
         origem: "local",
       });
-      return { pastas: gov.workspace.workspace.pastas };
+      return { pastas: gov.workspace.workspace.pastas, historico: historicoStatus };
     }),
   );
 
