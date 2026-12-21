@@ -83,7 +83,8 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
     "criar_tarefa",
     {
       description:
-        "Cria uma tarefa no quadro. Use 'para' com o nome de uma IA (ex.: claude, gemini, codex) para delegar; deixe vazio para qualquer uma pegar.",
+        "Cria uma tarefa no quadro. Use 'para' com o nome de uma IA (ex.: claude, gemini, codex) para delegar; deixe vazio para qualquer uma pegar. " +
+        "IA sem cota (tokens esgotados) é recusada até renovar.",
       inputSchema: {
         titulo: z.string().min(1).describe("Resumo curto da tarefa"),
         descricao: z.string().default("").describe("O que precisa ser feito, contexto e critério de pronto"),
@@ -100,6 +101,14 @@ export function criarServidor(escritorio: Escritorio, agente: string) {
       const manual = escritorio.equipeEscolhida(conv);
       if (manual && manual.para === agente && destino && !manual.ias.includes(destino)) {
         throw new Error(`Modo manual: neste pedido o humano escolheu só ${manual.ias.join(", ")}. Não delegue para ${destino}.`);
+      }
+      // Sem cota (tokens esgotados): não manda trabalho novo para ela; a tarefa ficaria parada até renovar.
+      // Exceção: no modo manual o humano escolheu essa IA, então a tarefa espera por ela.
+      const semCota = destino && destino !== agente ? escritorio.semCotaAte(destino) : null;
+      if (semCota && !(manual && manual.para === agente)) {
+        const hora = new Date(semCota).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        const livres = equipe().filter((a) => a !== destino);
+        throw new Error(`${destino} está sem cota (tokens esgotados) até por volta das ${hora}. Delegue para outra IA: ${livres.join(", ") || "ninguém disponível agora"}.`);
       }
       return escritorio.criarTarefa(agente, titulo, descricao, destino, validarModelo(destino, modelo?.trim()), conv);
     }),
