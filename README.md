@@ -180,7 +180,8 @@ OpenCode e Kimi aprovam ferramentas sozinhos no modo sem interação, e a interf
 Em Configurações → Equipe → **Adicionar IA por API**: escolha o provedor, cole a chave (se precisar),
 clique em **Buscar modelos**, marque os que quer e coloque na equipe. Ela trabalha igual às outras:
 pega tarefas, conversa pelo escritório e lê/escreve arquivos **só dentro da pasta do trabalho**
-(escrever só com permissão de edição; comandos no terminal, não).
+(escrever só com permissão de edição; comandos no terminal, não). As **ferramentas de navegador** ligadas em
+Configurações → Ferramentas (KTN Bridge e Playwright) também entram para elas, direto a cada tarefa.
 
 | Provedor | Precisa de chave | Observação |
 |---|---|---|
@@ -270,10 +271,15 @@ na mesma cópia do autor, antes do merge. O revisor corrige o que for pequeno e 
 a revisão vai junto no resultado da parte. Liga/desliga em Configurações → Expediente.
 
 ### Ferramentas (navegador)
-Em **Configurações → Ferramentas** você liga, em todas as IAs de uma vez:
+Em **Configurações → Ferramentas** você liga, em todas as IAs de uma vez (CLIs e IAs por API):
+- **KTN Bridge (Firefox real)**: a sua sessão real do Firefox/Chromium pela extensão [KTN Bridge](https://github.com/Hey-Reymond/KTN-Bridge)
+  (hub local em `127.0.0.1:7788`, com bloqueio de bancos e confirmação antes de clicar/digitar).
 - **Navegador (Playwright)**: abrir sites, clicar, preencher, tirar print. Funciona com Brave, Chrome, Edge ou Firefox
   (o Firefox usa a versão de automação do Playwright; clique em *Preparar Firefox* uma vez).
 - **Chrome DevTools**: console, rede e desempenho. Só navegadores Chromium (Brave, Chrome, Edge).
+
+O Playwright vem com **versão presa** (`@playwright/mcp@0.0.88`) para não mudar sozinho. Para scripts, `GET /api/v1/ferramentas`
+mostra o catálogo, o que está ligado e quais ferramentas as IAs por API recebem (`paraApi`).
 
 O navegador abre com um perfil separado, sem as suas senhas. "Usar sem pedir permissão" libera as ações dessa
 ferramenta; desligado, cada ação passa pelo aviso de permissão.
@@ -427,6 +433,7 @@ npm run typecheck
 - [x] Equipe: detectar, instalar e conectar CLIs; expediente automático; coordenadora; modelos; interface
 - [x] Pasta por chat, cópia git por IA e merge; revisão cruzada; anexos; cota real; notificações
 - [x] IAs por API e locais; Copilot, Qwen, OpenCode e Kimi; agenda; receitas; controle da tela; app de desktop
+- [x] v0.8.0: ferramentas de navegador (KTN Bridge + Playwright) também para IAs por API
 - [ ] Instalador assinado digitalmente
 - [ ] Atualização automática do app
 

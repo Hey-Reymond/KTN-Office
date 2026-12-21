@@ -116,6 +116,42 @@ export function argsFerramenta(f: Ferramenta, navegador: string, instalados = na
   return [...f.args, ...extra.map((a) => a.replace("{caminho}", instalados[navegador] ?? ""))];
 }
 
+/** Servidor MCP extra que as IAs por API usam direto (HTTP local ou processo stdio). */
+export interface ServidorMcpExtra {
+  id: string;
+  nome: string;
+  /** URL HTTP (Streamable HTTP); `{cli}` vira o id da IA. */
+  httpUrl?: string;
+  comando?: string;
+  args?: string[];
+}
+
+/**
+ * Ferramentas ligadas que as IAs por API também podem usar (navegador real via KTN Bridge,
+ * navegador isolado via Playwright etc.). Ferramentas exclusivas (controle da tela) ficam de fora:
+ * elas exigem uma IA que peça permissão a cada ação.
+ */
+export function servidoresMcpParaApi(esc: Escritorio): ServidorMcpExtra[] {
+  const cat = catalogoFerramentas();
+  const estado = estadoFerramentas(esc);
+  const lista: ServidorMcpExtra[] = [];
+  for (const [id, f] of Object.entries(cat)) {
+    const e = estado[id];
+    if (!e?.ligada || f.exclusiva || f.semprePerguntar) continue;
+    if (f.sistemas && !f.sistemas.includes(process.platform)) continue;
+    if (f.httpUrl) {
+      lista.push({ id, nome: f.nome, httpUrl: f.httpUrl });
+      continue;
+    }
+    try {
+      lista.push({ id, nome: f.nome, comando: f.comando, args: argsFerramenta(f, e.navegador) });
+    } catch {
+      // navegador escolhido não está instalado: pula sem derrubar a IA
+    }
+  }
+  return lista;
+}
+
 /** Prefixo das ferramentas no Claude / regra no Antigravity, para o "usar sem perguntar". */
 const regraClaude = (id: string) => `mcp__${id}`;
 const regraAgy = (id: string) => `mcp(${id}/*)`;
@@ -196,7 +232,7 @@ export async function aplicarFerramenta(esc: Escritorio, id: string, mudanca: Pa
   const args = atual.ligada && !f.httpUrl ? argsFerramenta(f, atual.navegador) : null; // valida antes de mexer em qualquer IA
   const msgs: string[] = [];
   for (const [cliId, cfg] of Object.entries(registro)) {
-    if (cfg.ativo === false || cfg.tipo === "api" || !localizar(cfg)) continue; // IAs por API não usam MCP de navegador
+    if (cfg.ativo === false || cfg.tipo === "api" || !localizar(cfg)) continue; // IAs por API conectam direto a cada tarefa (servidoresMcpParaApi)
     const aquiArgs = f.exclusiva ? (cliId === atual.ia ? args : null) : args; // exclusiva: tira de todas as outras
     const aquiUrl = f.exclusiva ? (cliId === atual.ia ? urlHttp : null) : urlHttp;
     if (f.exclusiva && !aquiArgs && !aquiUrl && !(f.conexoes ?? []).includes(cfg.conexaoOffice ?? "")) continue; // nunca foi posta nessa

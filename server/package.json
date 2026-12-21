@@ -1,6 +1,6 @@
 {
   "name": "ktn-office-server",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Servidor MCP do KTN Office: escritório onde IAs trocam tarefas e mensagens",
   "main": "dist/index.js",
   "scripts": {

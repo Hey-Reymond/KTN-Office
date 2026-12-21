@@ -1,12 +1,15 @@
 /**
  * IAs por API (chave própria ou modelo local): OpenAI-compatível (Ollama, LM Studio, OpenRouter, OpenAI,
  * Gemini, DeepSeek, Groq, Mistral…) e Anthropic. Elas usam as mesmas ferramentas do escritório (MCP)
- * e ganham ferramentas de arquivo limitadas à pasta do trabalho.
+ * e ganham ferramentas de arquivo limitadas à pasta do trabalho. Ferramentas extras ligadas no escritório
+ * (navegador real via KTN Bridge, navegador isolado via Playwright…) também entram no loop delas.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { ServidorMcpExtra } from "../ferramentas.js";
 import { pastaDados } from "../memoria.js";
 import { diagnosticarParada } from "../cota.js";
 import { URL_OFFICE } from "./detectar.js";
@@ -166,6 +169,66 @@ function limparSchema(s: any): any {
   return Object.fromEntries(Object.entries(resto).map(([k, v]) => [k, limparSchema(v)]));
 }
 
+// ---------- Ferramentas extras (MCP de navegador etc.) para IAs por API ----------
+
+type FonteExtras = () => ServidorMcpExtra[];
+let fonteExtrasPadrao: FonteExtras = () => [];
+
+/** O servidor do escritório informa quais ferramentas extras estão ligadas (ver servidoresMcpParaApi). */
+export function definirFonteServidoresApi(fonte: FonteExtras) {
+  fonteExtrasPadrao = fonte;
+}
+
+const nomeSeguro = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+
+function comPrazo<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  let t: NodeJS.Timeout;
+  return Promise.race([p, new Promise<T>((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); t.unref?.(); })]).finally(() => clearTimeout(t));
+}
+
+/** Ambiente completo (proxy, npm, APPDATA…): o padrão do SDK corta variáveis e o `npx` pode travar. */
+function ambienteProcesso(): Record<string, string> {
+  return Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => typeof e[1] === "string"));
+}
+
+/** Conecta nos servidores extras; um que falhar não derruba a IA (vira aviso no prompt). */
+async function conectarExtras(iaId: string, extras: ServidorMcpExtra[], clientes: Client[], ocupados: Set<string>, prazoMs = 60_000) {
+  const ferramentas: Ferramenta[] = [];
+  const avisos: string[] = [];
+  const ligados: string[] = [];
+  for (const ex of extras) {
+    const cli = new Client({ name: `ktn-${iaId}-${ex.id}`, version: "1.0.0" });
+    try {
+      const transporte = ex.httpUrl
+        ? new StreamableHTTPClientTransport(new URL(ex.httpUrl.replace("{cli}", encodeURIComponent(iaId))))
+        : new StdioClientTransport({ command: ex.comando ?? "", args: ex.args ?? [], env: ambienteProcesso(), stderr: "ignore" });
+      await comPrazo(cli.connect(transporte), prazoMs, "não respondeu a tempo");
+      clientes.push(cli);
+      const { tools } = await comPrazo(cli.listTools(), prazoMs, "não listou as ferramentas a tempo");
+      for (const t of tools) {
+        const nome = ocupados.has(t.name) ? nomeSeguro(`${ex.id}__${t.name}`) : t.name;
+        if (ocupados.has(nome)) continue;
+        ocupados.add(nome);
+        ferramentas.push({
+          name: nome,
+          description: `[${ex.nome}] ${t.description ?? ""}`,
+          inputSchema: limparSchema(t.inputSchema),
+          executar: async (args) => {
+            const r = await cli.callTool({ name: t.name, arguments: args ?? {} });
+            const partes = (r.content as { type: string; text?: string }[] | undefined) ?? [];
+            return partes.map((p) => p.text ?? `[${p.type}]`).join("\n") || "(vazio)";
+          },
+        });
+      }
+      ligados.push(ex.nome);
+    } catch (e) {
+      await cli.close().catch(() => {});
+      avisos.push(`${ex.nome} indisponível agora (${e instanceof Error ? e.message : e}).`);
+    }
+  }
+  return { ferramentas, avisos, ligados };
+}
+
 export class ApiAgent implements Funcionario {
   readonly tipo = "api" as const;
   readonly especialidades: string[];
@@ -173,6 +236,7 @@ export class ApiAgent implements Funcionario {
     readonly id: string,
     private cfg: ConfigCli,
     private urlOffice = URL_OFFICE(id),
+    private extras: ServidorMcpExtra[] | FonteExtras = () => fonteExtrasPadrao(),
   ) {
     this.especialidades = cfg.especialidades ?? [];
   }
@@ -190,6 +254,7 @@ export class ApiAgent implements Funcionario {
     const timer = setTimeout(() => controle.abort(), opcoes.timeoutMs ?? 20 * 60_000);
     opcoes.signal?.addEventListener("abort", () => controle.abort(), { once: true });
     const cliente = new Client({ name: `ktn-${this.id}`, version: "1.0.0" });
+    const clientesExtras: Client[] = [];
     const tokens = { entrada: 0, saida: 0 };
     try {
       // Ferramentas: as do escritório (MCP) + arquivos na pasta de trabalho.
@@ -212,11 +277,18 @@ export class ApiAgent implements Funcionario {
       }
       const nivel = opcoes.nivel ?? "leitura";
       const arquivos = opcoes.cwd && existsSync(opcoes.cwd) ? ferramentasDeArquivo(opcoes.cwd, nivel !== "leitura") : [];
-      const ferramentas = [...mcp, ...arquivos];
+      const ocupados = new Set([...mcp, ...arquivos].map((f) => f.name));
+      const listaExtras = typeof this.extras === "function" ? this.extras() : this.extras;
+      const extras = listaExtras.length
+        ? await conectarExtras(this.id, listaExtras, clientesExtras, ocupados)
+        : { ferramentas: [], avisos: [], ligados: [] };
+      const ferramentas = [...mcp, ...arquivos, ...extras.ferramentas];
       const porNome = new Map(ferramentas.map((f) => [f.name, f]));
       const sistema = [
         `Você é "${this.id}" no KTN Office, um escritório de IAs. Use as ferramentas para trabalhar; não invente resultados.`,
         arquivos.length ? `Pasta de trabalho: ${opcoes.cwd} (as ferramentas de arquivo usam caminhos relativos a ela${nivel === "leitura" ? "; você só pode ler" : ""}).` : "",
+        extras.ligados.length ? `Ferramentas extras ligadas: ${extras.ligados.join(", ")}. Use-as para abrir sites, ler páginas e pesquisar navegando; nunca invente o conteúdo de uma página.` : "",
+        ...extras.avisos,
         `Você não roda comandos no terminal. Responda em português.`,
       ].filter(Boolean).join("\n");
 
@@ -238,6 +310,7 @@ export class ApiAgent implements Funcionario {
     } finally {
       clearTimeout(timer);
       await cliente.close().catch(() => {});
+      await Promise.all(clientesExtras.map((c) => c.close().catch(() => {})));
     }
   }
 

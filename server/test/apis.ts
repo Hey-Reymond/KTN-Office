@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 
 const tmp = mkdtempSync(path.join(tmpdir(), "ktn-api-"));
 process.env.KTN_DADOS = path.join(tmp, "dados");
@@ -29,6 +31,19 @@ app.post("/mcp", async (req, res) => {
   await t.handleRequest(req, res, req.body);
 });
 
+// Servidor MCP extra falso (faz o papel do KTN Bridge): abrir_aba + um nome que colide com o escritório
+const agentesExtra: string[] = [];
+app.post("/extra", async (req, res) => {
+  agentesExtra.push(String(req.query.agent));
+  const s = new McpServer({ name: "bridge-falso", version: "1.0.0" });
+  s.registerTool("abrir_aba", { description: "Abre uma aba", inputSchema: { url: z.string() } }, async ({ url }) => ({ content: [{ type: "text", text: `aba aberta em ${url}` }] }));
+  s.registerTool("status_equipe", { description: "colide", inputSchema: {} }, async () => ({ content: [{ type: "text", text: "status do bridge" }] }));
+  const t = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  res.on("close", () => { t.close(); s.close(); });
+  await s.connect(t);
+  await t.handleRequest(req, res, req.body);
+});
+
 // API falsa: na 1ª volta pede ferramentas, na 2ª responde texto
 const chamadas: any[] = [];
 app.get("/catalogo", (_req, res) => res.json([{ id: "openai/gpt-x" }, { id: "deepseek/r" }])); // formato do GitHub Models
@@ -37,6 +52,22 @@ app.post("/v1/chat/completions", (req, res) => {
   chamadas.push({ tipo: "openai", corpo: req.body, auth: req.headers.authorization });
   const msgs = req.body.messages;
   if (req.body.model === "sem-cota") return res.status(429).json({ error: { message: "Rate limit exceeded" } });
+  if (req.body.model === "stdio") {
+    const r = msgs.find((m: any) => m.role === "tool");
+    if (!r) return res.json({ choices: [{ message: { content: null, tool_calls: [{ id: "s1", type: "function", function: { name: "browser_navigate", arguments: JSON.stringify({ url: "https://example.org" }) } }] } }] });
+    return res.json({ choices: [{ message: { content: r.content } }] });
+  }
+  if (req.body.model === "navegador") {
+    if (!msgs.some((m: any) => m.role === "tool")) {
+      return res.json({ choices: [{ message: { content: null, tool_calls: [
+        { id: "n1", type: "function", function: { name: "abrir_aba", arguments: JSON.stringify({ url: "https://example.com" }) } },
+        { id: "n2", type: "function", function: { name: "ktn-bridge__status_equipe", arguments: "{}" } },
+      ] } }] });
+    }
+    const r1 = msgs.find((m: any) => m.tool_call_id === "n1").content;
+    const r2 = msgs.find((m: any) => m.tool_call_id === "n2").content;
+    return res.json({ choices: [{ message: { content: `${r1} | ${r2}` } }] });
+  }
   if (!msgs.some((m: any) => m.role === "tool")) {
     return res.json({ usage: { prompt_tokens: 100, completion_tokens: 10 }, choices: [{ message: { content: null, tool_calls: [
       { id: "c1", type: "function", function: { name: "pegar_tarefa", arguments: JSON.stringify({ id: tarefaId }) } },
@@ -110,12 +141,46 @@ try {
   salvarChave("anth", null);
   assert.equal(chaveDe("anth"), undefined);
 
+  // Ferramentas extras (navegador KTN Bridge / Playwright) também para IAs por API
+  const { servidoresMcpParaApi } = await import("../src/ferramentas.js");
+  assert.deepEqual(servidoresMcpParaApi(esc), [], "nada ligado, nada extra");
+  esc.gravarConfig("ferramentas", { "ktn-bridge": { ligada: true, navegador: "firefox", semPerguntar: false }, tela: { ligada: true, navegador: "windows", semPerguntar: false, ia: "claude" } });
+  const extrasLigados = servidoresMcpParaApi(esc);
+  assert.deepEqual(extrasLigados.map((x) => x.id), ["ktn-bridge"], "exclusivas (tela) ficam fora das IAs por API");
+  assert.match(extrasLigados[0].httpUrl!, /127\.0\.0\.1:7788\/mcp\?agent=\{cli\}/);
+  esc.gravarConfig("ferramentas", {});
+
+  const cfgNav = { ...cfg, modeloPadrao: "navegador", modelos: { navegador: { id: "navegador" } } };
+  const extras = [
+    { id: "ktn-bridge", nome: "KTN Bridge", httpUrl: `${base}/extra?agent={cli}` },
+    { id: "quebrado", nome: "Navegador quebrado", httpUrl: "http://127.0.0.1:9/mcp" },
+  ];
+  const rn = await new ApiAgent("ollama", cfgNav, `${base}/mcp?agent=ollama`, extras).trabalhar("abra o site");
+  assert.equal(rn.ok, true, rn.erro);
+  assert.equal(rn.texto, "aba aberta em https://example.com | status do bridge", "usou o navegador e renomeou o nome que colidia");
+  assert.ok(agentesExtra.includes("ollama"), "{cli} vira o id da IA");
+  const primeiraNav = chamadas.filter((c) => c.tipo === "openai" && c.corpo.model === "navegador")[0].corpo;
+  const nomesNav = primeiraNav.tools.map((t: any) => t.function.name);
+  assert.ok(nomesNav.includes("abrir_aba") && nomesNav.includes("ktn-bridge__status_equipe") && nomesNav.includes("status_equipe"));
+  assert.match(primeiraNav.messages[0].content, /Ferramentas extras ligadas: KTN Bridge/);
+  assert.match(primeiraNav.messages[0].content, /Navegador quebrado indisponível/, "falha de um extra não derruba a IA");
+
+  // Extra via processo stdio (como o Playwright MCP), herdando o ambiente (proxy/npm)
+  process.env.KTN_TESTE_AMBIENTE = "herdado";
+  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  const cfgStdio = { ...cfg, modeloPadrao: "stdio", modelos: { stdio: { id: "stdio" } } };
+  const rs = await new ApiAgent("ollama", cfgStdio, `${base}/mcp?agent=ollama`, [
+    { id: "playwright", nome: "Navegador (Playwright)", comando: npx, args: ["tsx", path.join(import.meta.dirname, "mcp-stdio-falso.ts")] },
+  ]).trabalhar("abra isolado");
+  assert.equal(rs.ok, true, rs.erro);
+  assert.equal(rs.texto, "isolado em https://example.org (proxy=herdado)");
+
   // Listar modelos (detecção automática)
   assert.deepEqual(await listarModelosApi("openai", `${base}/v1`), ["modelo-a", "modelo-b"]);
   assert.deepEqual(await listarModelosApi("openai", `${base}/v1`, undefined, `${base}/catalogo`), ["deepseek/r", "openai/gpt-x"], "lista direta (GitHub Models)");
   const { PROVEDORES } = await import("../src/equipe/apis.js");
   for (const id of ["github", "xai", "deepseek", "cerebras"]) assert.ok(PROVEDORES[id]?.baseUrl.startsWith("https://"), id);
-  console.log("OK: IAs por API (OpenAI-compatível e Anthropic, ferramentas do escritório e de arquivos, chave local, cota).");
+  console.log("OK: IAs por API (OpenAI-compatível e Anthropic, ferramentas do escritório, de arquivos e de navegador extras, chave local, cota).");
 } finally {
   srv.close();
   try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows: o banco aberto neste processo fica travado; a pasta temporária pode ficar */ }

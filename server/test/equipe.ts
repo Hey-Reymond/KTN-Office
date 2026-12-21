@@ -212,7 +212,7 @@ try {
     const { aplicarFerramenta, argsFerramenta, catalogoFerramentas, estadoFerramentas: estadoFerr } = await import("../src/ferramentas.js");
     const esc = new Escritorio(abrirBanco(path.join(tmp, "f.db")));
     const cat = catalogoFerramentas();
-    assert.deepEqual(argsFerramenta(cat.playwright, "firefox"), ["-y", "@playwright/mcp@latest", "--browser", "firefox"]);
+    assert.deepEqual(argsFerramenta(cat.playwright, "firefox"), ["-y", "@playwright/mcp@0.0.88", "--browser", "firefox"]);
     assert.ok(argsFerramenta(cat["chrome-devtools"], "brave").includes(path.join(tmp, "brave", "brave.exe")));
     assert.throws(() => argsFerramenta(cat["chrome-devtools"], "firefox"), /não funciona com firefox/);
     assert.throws(() => argsFerramenta(cat.playwright, "brave", {}), /Não achei o brave/);

@@ -8,6 +8,8 @@ import { montarApi } from "./api.js";
 import { abrirBanco, Escritorio } from "./db.js";
 import { detectarEquipe } from "./equipe/detectar.js";
 import { GovernancaOffice, montarRotasGovernanca, type OpcoesGovernanca } from "./governanca.js";
+import { definirFonteServidoresApi } from "./equipe/apis.js";
+import { servidoresMcpParaApi } from "./ferramentas.js";
 import { espelharMensagemNoHistorico } from "./historico.js";
 import { ligarNotificacoes } from "./notificar.js";
 import { Runner } from "./runner.js";
@@ -59,6 +61,8 @@ export function criarAppOffice(opcoes: OpcoesServidorOffice = {}) {
     workspaceDir,
   });
   escritorio.aoEnviarMensagem((m) => espelharMensagemNoHistorico(escritorio, m));
+  // IAs por API usam as ferramentas extras ligadas (navegador real KTN Bridge, Playwright…).
+  definirFonteServidoresApi(() => servidoresMcpParaApi(escritorio));
 
   const app = createMcpExpressApp(); // escuta só em 127.0.0.1, com proteção contra DNS rebinding
   const runner = new Runner(escritorio);

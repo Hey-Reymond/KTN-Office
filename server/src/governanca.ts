@@ -54,7 +54,7 @@ export class GovernancaOffice {
     private escritorio: Escritorio,
     opcoes: OpcoesGovernanca = {},
   ) {
-    this.versaoOffice = opcoes.versaoOffice ?? "0.7.0";
+    this.versaoOffice = opcoes.versaoOffice ?? "0.8.0";
     const wsDir = opcoes.workspaceDir || process.env.KTN_WORKSPACE_DIR;
     if (wsDir) {
       this.workspace = carregarWorkspace(wsDir);

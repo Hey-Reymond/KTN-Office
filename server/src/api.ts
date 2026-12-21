@@ -8,7 +8,7 @@ import { GerenciadorInstalacoes, GerenciadorLoginGh } from "./equipe/instalador-
 import { catalogoComEstado, testarModelos, type ProgressoTeste } from "./equipe/modelos.js";
 import { carregarRegistro, definirModelo } from "./equipe/registro.js";
 import type { Runner } from "./runner.js";
-import { aplicarFerramenta, catalogoFerramentas, estadoFerramentas, navegadoresInstalados, prepararNavegador } from "./ferramentas.js";
+import { aplicarFerramenta, catalogoFerramentas, estadoFerramentas, navegadoresInstalados, prepararNavegador, servidoresMcpParaApi } from "./ferramentas.js";
 import { exigePerguntar } from "./ferramentas.js";
 import { lerConfigGithub, localizarGh, reposDaConta, statusGithub } from "./github.js";
 import { aplicarNoProjeto, ehRepositorio, limparWorktrees } from "./git.js";
@@ -399,6 +399,16 @@ export function montarApi(app: Express, escritorio: Escritorio, runner: Runner) 
   );
 
   // ---------- Ferramentas (navegador) ----------
+  api.get(
+    "/v1/ferramentas",
+    tentar(() => ({
+      catalogo: catalogoFerramentas(),
+      estado: estadoFerramentas(escritorio),
+      navegadores: navegadoresInstalados(),
+      sistema: process.platform,
+      paraApi: servidoresMcpParaApi(escritorio).map((s) => s.id),
+    })),
+  );
   api.post(
     "/ferramenta",
     protegido,
