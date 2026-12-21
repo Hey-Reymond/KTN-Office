@@ -104,6 +104,13 @@ try {
   const { abrirBanco, Escritorio } = await import("../src/db.js");
   const direto = new Escritorio(abrirBanco(path.join(dir, "teste.db")));
 
+  // IA sem cota (tokens esgotados) não recebe tarefa nova até renovar
+  direto.marcarSemCota("antigravity", Date.now() + 60 * 60_000);
+  const semCota = await claude.chamar("criar_tarefa", { titulo: "z", para: "antigravity" });
+  assert.ok(semCota.erro && /sem cota/.test(semCota.dados), "recusa delegar para quem esgotou os tokens");
+  direto.marcarSemCota("antigravity", null);
+  assert.ok(!(await claude.chamar("criar_tarefa", { titulo: "z", para: "antigravity" })).erro, "volta a receber quando renova");
+
   // Modo manual: o humano escolhe as IAs e a coordenadora é obrigada a dividir entre elas
   {
     const chatM = direto.criarConversa("Manual");
