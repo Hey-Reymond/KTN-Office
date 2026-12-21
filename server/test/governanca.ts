@@ -423,5 +423,5 @@ try {
   console.log("OK: governança (workspace, recusa de segredos, raízes, supervisor+Codex, frentes, revisão cruzada, selos, tokens, política verde/amarelo/vermelho, auditoria JSONL e Parar tudo).");
 } finally {
   await srv.fechar();
-  rmSync(tmp, { recursive: true, force: true });
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows: arquivo ainda travado; a pasta temporária pode ficar */ }
 }

@@ -64,5 +64,5 @@ try {
   assert.equal(bib.pastaBiblioteca(esc), path.join(tmp, "outra"));
   console.log("OK: biblioteca (entregas com IA e modelo, anexos, busca no texto, leitura só dentro da pasta).");
 } finally {
-  rmSync(tmp, { recursive: true, force: true });
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows: o banco aberto neste processo fica travado; a pasta temporária pode ficar */ }
 }
