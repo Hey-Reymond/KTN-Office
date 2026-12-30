@@ -111,6 +111,34 @@ export function explicarErro(stderr: string, stdout: string, codigo: number | nu
   return partes.join(" | ").slice(0, 600) || `Saiu com código ${codigo} sem mensagem de erro.`;
 }
 
+/** Muse Code (`muse exec --json`): a resposta vem no evento run.terminal.completed e o uso, por modelo, no run.usage. */
+function lerMuseJson(stdout: string): Pick<ResultadoTrabalho, "texto" | "tokens"> | null {
+  let texto: string | undefined;
+  let tokens: ResultadoTrabalho["tokens"];
+  const somar = (v: any) => {
+    if (!v || typeof v !== "object") return;
+    if (typeof v.input_tokens === "number" || typeof v.output_tokens === "number") {
+      tokens = { entrada: (tokens?.entrada ?? 0) + (v.input_tokens ?? 0), saida: (tokens?.saida ?? 0) + (v.output_tokens ?? 0) };
+      return; // não desce: evita contar o mesmo uso duas vezes
+    }
+    Object.values(v).forEach(somar);
+  };
+  for (const linha of stdout.split("\n")) {
+    if (!linha.includes('"payload_type"')) continue;
+    try {
+      const j = JSON.parse(linha);
+      if (j.payload_type === "run.terminal.completed" && typeof j.payload?.text === "string") texto = j.payload.text;
+      if (j.payload_type === "run.usage") {
+        tokens = undefined; // vale o último resumo
+        somar(j.payload);
+      }
+    } catch {
+      /* linha não é JSON */
+    }
+  }
+  return texto === undefined ? null : { texto, tokens };
+}
+
 /** Lê saídas JSON de outros CLIs (agy, codex…): procura o texto e o objeto usage nos campos mais comuns. */
 function lerJsonGenerico(stdout: string): Pick<ResultadoTrabalho, "texto" | "tokens"> {
   // Saída em array de mensagens (ex.: qwen --output-format json): usa a mensagem "result" ou a última com texto.
@@ -121,6 +149,8 @@ function lerJsonGenerico(stdout: string): Pick<ResultadoTrabalho, "texto" | "tok
       if (fim) return lerJsonGenerico(JSON.stringify(fim));
     }
   } catch { /* não é um array único */ }
+  const muse = lerMuseJson(stdout);
+  if (muse) return muse;
   // Eventos NDJSON com pedaços de texto (ex.: opencode run --format json): junta os textos da resposta.
   const eventos = stdout.trim().split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   if (eventos.length > 1 && eventos.every((e: any) => typeof e === "object") && !eventos.some((e: any) => typeof e.result === "string" || typeof e.response === "string")) {

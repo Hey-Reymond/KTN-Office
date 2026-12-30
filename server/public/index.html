@@ -685,10 +685,10 @@ const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const hora = (t) => (t ? new Date(t.replace(" ", "T") + "Z").toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "");
 const dur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, "0")}s`; };
-const NOMES = { claude: "Claude", antigravity: "Antigravity", codex: "Codex", gemini: "Gemini", copilot: "Copilot", qwen: "Qwen", opencode: "OpenCode", kimi: "Kimi", escritorio: "Escritório", humano: "Você", agenda: "Agenda" };
+const NOMES = { claude: "Claude", antigravity: "Antigravity", codex: "Codex", gemini: "Gemini", copilot: "Copilot", qwen: "Qwen", opencode: "OpenCode", kimi: "Kimi", muse: "Muse Code", escritorio: "Escritório", humano: "Você", agenda: "Agenda" };
 const nome = (id) => NOMES[id] || (id ? id[0].toUpperCase() + id.slice(1) : "");
 const cor = (id) => (["claude", "antigravity", "codex"].includes(id) ? `var(--${id})` : "var(--outra)");
-const INICIAL = { claude: "C", antigravity: "A", codex: "X", gemini: "G", copilot: "P", qwen: "Q", opencode: "O", kimi: "K", escritorio: "E" };
+const INICIAL = { claude: "C", antigravity: "A", codex: "X", gemini: "G", copilot: "P", qwen: "Q", opencode: "O", kimi: "K", muse: "M", escritorio: "E" };
 const avatar = (id, extra = "") => `<span class="av ${extra}" style="--cor:${cor(id)}" aria-hidden="true">${esc(INICIAL[id] || (nome(id)[0] || "?").toUpperCase())}</span>`;
 
 /** Markdown mínimo e seguro: escapa tudo antes de formatar. */
