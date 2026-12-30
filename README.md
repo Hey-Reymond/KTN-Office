@@ -168,10 +168,11 @@ Além de Claude Code, Antigravity e Codex, o Office reconhece:
 | Qwen Code | `npm i -g @qwen-code/qwen-code` | `qwen` → Qwen OAuth | cota grátis diária |
 | OpenCode | `npm i -g opencode-ai` | `opencode auth login` | usa qualquer provedor, até modelos locais |
 | Kimi Code CLI | `npm i -g @moonshot-ai/kimi-code` | `kimi` → `/login` | no Windows precisa do Git for Windows |
+| Muse Code (Meta) | `irm https://dev.meta.ai/install.ps1 \| iex` | `muse` → conta Meta | programação; não acessa Instagram, Facebook nem Marketplace |
 
 Depois de instalar: `npm run equipe -- conectar <id>` (ou o botão na interface).
 
-> ⚠️ **Experimental:** Copilot, Qwen Code, OpenCode e Kimi, assim como as IAs por API, foram montados pela documentação oficial
+> ⚠️ **Experimental:** Copilot, Qwen Code, OpenCode, Kimi e Muse Code, assim como as IAs por API, foram montados pela documentação oficial
 > e passam nos testes automáticos, mas **ainda não foram testados em uso real**. A interface mostra o selo *experimental*.
 > Se algo não funcionar, [abra uma issue](https://github.com/Hey-Reymond/KTN-Office/issues/new/choose).
 OpenCode e Kimi aprovam ferramentas sozinhos no modo sem interação, e a interface avisa isso.

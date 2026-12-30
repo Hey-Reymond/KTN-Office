@@ -453,6 +453,67 @@
     },
     "experimental": true
   },
+  "muse": {
+    "nome": "Muse Code (Meta)",
+    "executavel": "muse",
+    "versao": [
+      "--version"
+    ],
+    "prompt": [
+      "exec",
+      "--json",
+      "--disable-request-user-input",
+      "{extras}",
+      "{modeloArgs}",
+      "{prompt}"
+    ],
+    "modelo": [
+      "--model",
+      "{modelo}"
+    ],
+    "leitorSaida": "json",
+    "pastaConfig": "~/.config/muse",
+    "instalar": {
+      "windows": "irm https://dev.meta.ai/install.ps1 | iex",
+      "unix": "curl -fsSL https://dev.meta.ai/install.sh | sh",
+      "caminhosExtras": [
+        "~/.local/bin"
+      ]
+    },
+    "login": "Abra um terminal novo, rode 'muse' e entre com sua conta Meta pelo navegador (ou use /login).",
+    "conexaoOffice": "json-mcp",
+    "mcpJson": {
+      "arquivo": "~/.config/muse/settings.json",
+      "chave": "mcp_servers",
+      "entrada": {
+        "transport": "streamable_http",
+        "url": "{url}",
+        "mode": "optional"
+      }
+    },
+    "especialidades": [
+      "código",
+      "segunda opinião em código"
+    ],
+    "aviso": "É a IA de programação da Meta: não acessa Instagram, Facebook nem Marketplace. No Windows, a primeira execução pode pedir permissão de administrador para criar a área protegida.",
+    "_notaModelos": "Sem modelo, usa o padrão da sua conta; veja os ids com 'muse exec --list-models'.",
+    "niveis": {
+      "leitura": [
+        "--permission-profile",
+        ":read-only",
+        "--disable-write",
+        "--disable-shell"
+      ],
+      "edicao": [
+        "--disable-approval",
+        "--disable-shell"
+      ],
+      "comandos": [
+        "--disable-approval"
+      ]
+    },
+    "experimental": true
+  },
   "gemini": {
     "nome": "Gemini CLI (legado)",
     "executavel": "gemini",

@@ -175,5 +175,5 @@ try {
   console.log("OK: Histórico permanente, paginação infinita por cursor, busca inter-conversas (REST + MCP) e troca de pasta.");
 } finally {
   await srv.fechar();
-  rmSync(tmp, { recursive: true, force: true });
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10 }); } catch { /* Windows: arquivo ainda travado; a pasta temporária pode ficar */ }
 }
